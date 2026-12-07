@@ -55,6 +55,23 @@ const SIGNS_EN: [(&str, &str); 12] = [
     ("Pisces", "Feb 19 - Mar 20"),
 ];
 
+/// Nom et période en italien, dans l'ordre de `SIGNS`.
+#[rustfmt::skip]
+const SIGNS_IT: [(&str, &str); 12] = [
+    ("Ariete", "21/03 - 19/04"),
+    ("Toro", "20/04 - 20/05"),
+    ("Gemelli", "21/05 - 20/06"),
+    ("Cancro", "21/06 - 22/07"),
+    ("Leone", "23/07 - 22/08"),
+    ("Vergine", "23/08 - 22/09"),
+    ("Bilancia", "23/09 - 22/10"),
+    ("Scorpione", "23/10 - 21/11"),
+    ("Sagittario", "22/11 - 21/12"),
+    ("Capricorno", "22/12 - 19/01"),
+    ("Acquario", "20/01 - 18/02"),
+    ("Pesci", "19/02 - 20/03"),
+];
+
 /// (nom affiché, période, alias acceptés sans accents)
 #[rustfmt::skip]
 const SIGNS: [(&str, &str, &[&str]); 12] = [
@@ -90,6 +107,7 @@ fn find_sign(sign: &str) -> Result<(&'static str, &'static str)> {
     let key = strip_accents(sign.trim());
     match SIGNS.iter().position(|(_, _, aliases)| aliases.contains(&key.as_str())) {
         Some(i) if i18n::en() => Ok(SIGNS_EN[i]),
+        Some(i) if i18n::it() => Ok(SIGNS_IT[i]),
         Some(i) => Ok((SIGNS[i].0, SIGNS[i].1)),
         None => bail!("{}", tr!("signe inconnu : {sign}", "unknown sign: {sign}")),
     }
@@ -212,6 +230,9 @@ fn generate(claude: &Claude, date: NaiveDate, name: &str, tone: Tone) -> Result<
     if i18n::en() {
         return generate_en(claude, date, name, tone);
     }
+    if i18n::it() {
+        return generate_it(claude, date, name, tone);
+    }
     let themes = match tone {
         Tone::Serious => SERIOUS_THEMES,
         Tone::Absurd => ABSURD_THEMES,
@@ -263,6 +284,62 @@ fn generate(claude: &Claude, date: NaiveDate, name: &str, tone: Tone) -> Result<
          - amour, activites, forme : 1 à 2 phrases chacun ; « activites » parle des occupations \
          du jour (travail, études, tâches ou loisirs), sans supposer de métier.\n\
          - porte_bonheur : un objet, une couleur ou un nombre, en quelques mots.",
+        i18n::long_date(date)
+    );
+    claude.generate(&system, &prompt, schema(), "low")
+}
+
+fn generate_it(claude: &Claude, date: NaiveDate, name: &str, tone: Tone) -> Result<Horoscope> {
+    let themes: &[&str] = match tone {
+        Tone::Serious => &[
+            "la comunicazione", "l'organizzazione", "la creatività", "i soldi", "la famiglia", "il riposo",
+            "le amicizie", "i progetti lunghi", "la fiducia in sé", "gli imprevisti", "la pazienza",
+        ],
+        Tone::Absurd => &[
+            "un animale in casa", "un oggetto dimenticato", "una fila improbabile", "il frigo", "un sogno assurdo",
+        ],
+        Tone::Teasing | Tone::Insulting => &[
+            "la pigrizia", "i ritardi", "le piccole manie", "le scuse", "il divano",
+        ],
+    };
+    let theme = themes.choose(&mut rand::rng()).copied().unwrap_or("la vita di tutti i giorni");
+    let tone_instruction = match tone {
+        Tone::Serious => {
+            "Tono: serio e credibile, come un oroscopo da rivista, con consigli concreti e sfumati."
+        }
+        Tone::Absurd => {
+            "Tono: completamente assurdo e buffo: previsioni improbabili (animali, oggetti di casa, \
+             situazioni surreali), sempre benevole, mai inquietanti."
+        }
+        Tone::Insulting => {
+            "Tono: apertamente insultante, un « roast » senza pietà. Insulti vari e coloriti in italiano \
+             (pigrone, tordo, scaldasedia, e inventane altri); le parolacce sono permesse. Violenza \
+             verbale comica: iperboli cattive, disprezzo teatrale. Ogni sezione contiene almeno un insulto. \
+             Limiti stretti: nessuna minaccia reale, niente che incoraggi a farsi del male, e gli insulti \
+             riguardano il comportamento (pigrizia, ritardi, incompetenza, procrastinazione), mai il fisico, \
+             l'origine, il genere, la religione, la salute, la disabilità o l'orientamento. Anche il \
+             portafortuna è un insulto."
+        }
+        Tone::Teasing => {
+            "Tono: pungente, un roast tra amici che si vogliono bene: prendi in giro il lettore con \
+             malafede totale ed esagerazione comica (pigrizia, ritardi, procrastinazione, piccole manie). \
+             Spiritoso, mai davvero cattivo: niente parolacce, e niente sul fisico, l'origine, il genere, \
+             la religione, la salute o l'orientamento. Anche il portafortuna è una presa in giro."
+        }
+    };
+    let system = format!(
+        "Scrivi l'oroscopo del giorno in italiano per un biglietto stampato su una piccola stampante \
+         termica. Solo testo semplice: niente emoji, niente markdown; gli accenti italiani si stampano, \
+         usali. Compila ogni campo del JSON. Il lettore può essere chiunque, di qualsiasi età o lavoro: \
+         non dare per scontato un mestiere, un ufficio, un computer, riunioni o colleghi. Attingi alla \
+         vita di tutti i giorni. {tone_instruction}"
+    );
+    let prompt = format!(
+        "Oroscopo del {} per il segno {name}. Tema del giorno: {theme}; evita i luoghi comuni.\n\
+         - general: 2 o 3 frasi sulla giornata.\n\
+         - amour, activites, forme: 1 o 2 frasi ciascuno; « activites » parla di quello che si fa \
+         (lavoro, studio, faccende o svaghi), senza supporre un mestiere.\n\
+         - porte_bonheur: un oggetto, un colore o un numero, in poche parole.",
         i18n::long_date(date)
     );
     claude.generate(&system, &prompt, schema(), "low")

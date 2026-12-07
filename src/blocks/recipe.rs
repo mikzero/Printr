@@ -250,7 +250,20 @@ struct Written {
 }
 
 fn ask_claude(claude: &crate::claude::Claude, dish: &str, servings: u8) -> Result<Recipe> {
-    let (system, prompt) = if i18n::en() {
+    let (system, prompt) = if i18n::it() {
+        (
+            "Scrivi ricette di famiglia per un biglietto stampato su una piccola stampante termica. \
+             Solo testo semplice: niente emoji, niente markdown; gli accenti italiani si stampano, usali. \
+             Cucina di casa, affidabile e realistica: ingredienti comuni, quantità esatte (grammi, \
+             centilitri, cucchiai), passaggi brevi e chiari. Se il piatto è sconosciuto o non è un piatto, \
+             proponi la ricetta sensata più vicina.",
+            format!(
+                "Ricetta: {dish}, per {servings} persone.\n- name: il nome usuale del piatto.\n- ingredients: uno \
+                 per riga, prima la quantità (« 250 g di farina »).\n- steps: da 4 a 10 passaggi, una o due \
+                 frasi ciascuno.\n- prep_minutes, cook_minutes: tempi realistici."
+            ),
+        )
+    } else if i18n::en() {
         (
             "You write family recipes for a ticket printed on a small thermal printer. Plain text only: \
              no emoji, no markdown. Real, reliable home cooking: common ingredients, exact quantities in \
@@ -287,7 +300,23 @@ fn ask_claude_ingredients(
     wish: &str,
 ) -> Result<Recipe> {
     let list = ingredients.join(", ");
-    let (system, prompt) = if i18n::en() {
+    let (system, prompt) = if i18n::it() {
+        (
+            "Scrivi ricette di famiglia per un biglietto stampato su una piccola stampante termica. \
+             Solo testo semplice: niente emoji, niente markdown; gli accenti italiani si stampano, usali. \
+             Cucini con quello che c'è: la ricetta si basa sugli ingredienti dati (non per forza tutti), \
+             più solo le basi della dispensa (sale, pepe, olio, burro, farina, zucchero, uova, latte, aglio, \
+             cipolla, spezie ed erbe comuni). Mai un ingrediente da comprare. Se gli ingredienti non stanno \
+             insieme, tieni quelli che fanno un piatto davvero buono. Cucina di casa, affidabile: quantità \
+             esatte, passaggi brevi e chiari.",
+            format!(
+                "Cosa posso cucinare con: {list}? Per {servings} persone.{}\n- name: un nome semplice e \
+                 appetitoso.\n- ingredients: uno per riga, prima la quantità (« 250 g di farina »).\n- steps: \
+                 da 4 a 10 passaggi, una o due frasi ciascuno.\n- prep_minutes, cook_minutes: tempi realistici.",
+                if wish.is_empty() { String::new() } else { format!(" Voglia: {wish}.") }
+            ),
+        )
+    } else if i18n::en() {
         (
             "You write family recipes for a ticket printed on a small thermal printer. Plain text only: \
              no emoji, no markdown. You cook with what is at hand: the recipe is built on the given \

@@ -7,7 +7,7 @@ use rand::{RngExt, SeedableRng};
 use serde::Deserialize;
 
 use crate::doc::{Doc, Style};
-use crate::i18n::{en, t};
+use crate::i18n::{en, it, t};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -53,7 +53,13 @@ const MESSAGES_EN: &[&str] = &[
 
 /// Messages tirés au hasard quand le ticket n'en donne pas.
 fn messages() -> &'static [&'static str] {
-    if en() { MESSAGES_EN } else { MESSAGES }
+    if en() {
+        MESSAGES_EN
+    } else if it() {
+        super::italiano::CIPHER
+    } else {
+        MESSAGES
+    }
 }
 
 #[rustfmt::skip]

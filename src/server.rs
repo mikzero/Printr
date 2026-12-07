@@ -682,6 +682,7 @@ fn asset(app: &App, path: &str) -> Option<(Vec<u8>, &'static str)> {
     let (name, content_type) = match path {
         "/" | "/index.html" => ("index.html", "text/html; charset=utf-8"),
         "/app.js" => ("app.js", "text/javascript; charset=utf-8"),
+        "/it.js" => ("it.js", "text/javascript; charset=utf-8"),
         "/style.css" => ("style.css", "text/css; charset=utf-8"),
         "/vendor/preact-htm.mjs" => ("vendor/preact-htm.mjs", "text/javascript; charset=utf-8"),
         "/favicon.png" => ("favicon.png", "image/png"),
@@ -699,6 +700,7 @@ fn asset(app: &App, path: &str) -> Option<(Vec<u8>, &'static str)> {
     let bytes: &[u8] = match name {
         "index.html" => include_bytes!("../web/index.html"),
         "app.js" => include_bytes!("../web/app.js"),
+        "it.js" => include_bytes!("../web/it.js"),
         "style.css" => include_bytes!("../web/style.css"),
         "vendor/preact-htm.mjs" => include_bytes!("../web/vendor/preact-htm.mjs"),
         "favicon.png" => include_bytes!("../web/favicon.png"),
@@ -711,23 +713,36 @@ fn asset(app: &App, path: &str) -> Option<(Vec<u8>, &'static str)> {
     Some((localize(name, bytes.to_vec()), content_type))
 }
 
-/// La page et le manifeste sont écrits en français ; en anglais, le serveur change `<html lang>`
-/// (l'interface s'en sert pour choisir sa langue) et les quelques textes vus avant son chargement.
+/// La page et le manifeste sont écrits en français. En anglais ou en italien, le serveur change
+/// `<html lang>` (l'interface s'en sert pour choisir sa langue) et les textes vus avant son chargement.
 fn localize(name: &str, bytes: Vec<u8>) -> Vec<u8> {
-    if !crate::i18n::en() || !matches!(name, "index.html" | "manifest.webmanifest") {
+    let translated: &[(&str, &str)] = match crate::i18n::lang() {
+        crate::i18n::Lang::En => &[
+            (r#"<html lang="fr">"#, r#"<html lang="en">"#),
+            (
+                "Composer, imprimer et planifier des tickets sur l'imprimante de la maison.",
+                "Compose, print and schedule tickets on the household receipt printer.",
+            ),
+            ("Printr a besoin de JavaScript.", "Printr needs JavaScript."),
+            (r#""lang": "fr""#, r#""lang": "en""#),
+        ],
+        crate::i18n::Lang::It => &[
+            (r#"<html lang="fr">"#, r#"<html lang="it">"#),
+            (
+                "Composer, imprimer et planifier des tickets sur l'imprimante de la maison.",
+                "Componi, stampa e programma i biglietti sulla stampante di casa.",
+            ),
+            ("Printr a besoin de JavaScript.", "Printr ha bisogno di JavaScript."),
+            (r#""lang": "fr""#, r#""lang": "it""#),
+        ],
+        crate::i18n::Lang::Fr => return bytes,
+    };
+    if !matches!(name, "index.html" | "manifest.webmanifest") {
         return bytes;
     }
     let mut text = String::from_utf8_lossy(&bytes).into_owned();
-    for (fr, en) in [
-        (r#"<html lang="fr">"#, r#"<html lang="en">"#),
-        (
-            "Composer, imprimer et planifier des tickets sur l'imprimante de la maison.",
-            "Compose, print and schedule tickets on the household receipt printer.",
-        ),
-        ("Printr a besoin de JavaScript.", "Printr needs JavaScript."),
-        (r#""lang": "fr""#, r#""lang": "en""#),
-    ] {
-        text = text.replace(fr, en);
+    for (fr, to) in translated {
+        text = text.replace(fr, to);
     }
     text.into_bytes()
 }

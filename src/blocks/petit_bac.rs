@@ -78,9 +78,21 @@ const LETTERS: &[char] = &[
     'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'L', 'M', 'N', 'O', 'P', 'R', 'S', 'T', 'V',
 ];
 
+/// Lettere italiane: senza H, J, K, Q, U, W, X, Y, Z, che bloccano la partita.
+#[rustfmt::skip]
+const LETTERS_IT: &[char] = &[
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'I', 'L', 'M', 'N', 'O', 'P', 'R', 'S', 'T', 'V',
+];
+
 /// Lettres tirées par défaut, selon la langue en vigueur.
 fn letters() -> &'static [char] {
-    if i18n::en() { LETTERS_EN } else { LETTERS }
+    if i18n::en() {
+        LETTERS_EN
+    } else if i18n::it() {
+        LETTERS_IT
+    } else {
+        LETTERS
+    }
 }
 
 /// Ligne « Catégorie ...... » : le reste de la ligne sert à écrire.
@@ -96,7 +108,13 @@ pub fn build(letter: Option<char>, categories: &[String], count: u8, players: u8
         .map(|c| c.to_uppercase().next().unwrap_or(c))
         .unwrap_or_else(|| *letters().choose(&mut rng).expect("lettres"));
     let categories: Vec<String> = if categories.is_empty() {
-        let mut pool = if i18n::en() { CATEGORIES_EN.to_vec() } else { CATEGORIES.to_vec() };
+        let mut pool = if i18n::en() {
+            CATEGORIES_EN.to_vec()
+        } else if i18n::it() {
+            super::italiano::CATEGORIES.to_vec()
+        } else {
+            CATEGORIES.to_vec()
+        };
         pool.shuffle(&mut rng);
         pool.into_iter().take(count.clamp(3, 12) as usize).map(str::to_owned).collect()
     } else {

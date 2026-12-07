@@ -9,7 +9,7 @@ use serde::Deserialize;
 use super::sudoku::Difficulty;
 use crate::doc::{Align, Doc, Style};
 use crate::draw;
-use crate::i18n::{en, t};
+use crate::i18n::{en, it, t};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -81,7 +81,13 @@ impl Theme {
     }
 
     pub(crate) fn words(self) -> &'static [&'static str] {
-        if en() { english_words(self) } else { self.french_words() }
+        if en() {
+            english_words(self)
+        } else if it() {
+            super::it_liste::words(self)
+        } else {
+            self.french_words()
+        }
     }
 
     #[rustfmt::skip]
@@ -266,6 +272,8 @@ pub(crate) fn grid_form(word: &str) -> String {
             'î' | 'ï' | 'í' => "I",
             'ô' | 'ö' | 'ó' => "O",
             'ù' | 'û' | 'ü' | 'ú' => "U",
+            'ì' => "I",
+            'ò' => "O",
             'ÿ' => "Y",
             'ç' => "C",
             'ñ' => "N",
@@ -540,6 +548,35 @@ mod tests {
                 }
             }
             assert_eq!(Theme::Ia.label(), "artificial intelligence");
+        });
+    }
+
+    #[test]
+    fn italian_lists_fit_and_place_their_words() {
+        use crate::i18n::{Lang, with_lang};
+        with_lang(Lang::It, || {
+            for theme in THEMES {
+                let words = theme_words(theme);
+                assert!(words.len() >= 28, "{theme:?} : {} mots", words.len());
+                for w in theme.words() {
+                    let g = grid_form(w);
+                    assert!(g.len() >= 3 && g.len() <= settings(Difficulty::Easy).0 && g.bytes().all(|b| b.is_ascii_uppercase()), "{w} -> {g}");
+                }
+                let forms: Vec<String> = theme.words().iter().map(|w| grid_form(w)).collect();
+                for a in &forms {
+                    for b in &forms {
+                        assert!(a == b || !a.contains(b.as_str()), "{theme:?} : {b} est dans {a}");
+                    }
+                }
+                for (seed, diff) in [(3, Difficulty::Easy), (42, Difficulty::Medium), (7, Difficulty::Hard)] {
+                    let (_, count, _) = settings(diff);
+                    let p = generate(seed, diff, &words, count);
+                    assert!(p.words.len() >= count - 2, "{theme:?} {diff:?} : {} mots", p.words.len());
+                    for w in &p.words {
+                        assert!(find(&p, w), "{w} introuvable");
+                    }
+                }
+            }
         });
     }
 

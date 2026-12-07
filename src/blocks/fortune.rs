@@ -241,7 +241,13 @@ fn system_fortune() -> Result<String> {
 pub fn build(source: Source, cow: bool, seed: Option<u64>) -> Result<Doc> {
     let (text, number) = match source {
         Source::Builtin => {
-            let list = if i18n::en() { FORTUNES_EN } else { FORTUNES };
+            let list = if i18n::en() {
+                FORTUNES_EN
+            } else if i18n::it() {
+                super::it_liste::FORTUNES
+            } else {
+                FORTUNES
+            };
             let seed = seed.unwrap_or_else(|| rand::rng().random_range(1..100_000));
             let index = StdRng::seed_from_u64(seed).random_range(0..list.len());
             (list[index].to_owned(), Some(seed))
@@ -269,7 +275,7 @@ mod tests {
     #[test]
     fn every_fortune_fits_and_lists_match() {
         assert_eq!(FORTUNES.len(), FORTUNES_EN.len());
-        for text in FORTUNES.iter().chain(FORTUNES_EN) {
+        for text in FORTUNES.iter().chain(FORTUNES_EN).chain(super::super::it_liste::FORTUNES) {
             assert!(cow_says(text).iter().all(|l| l.chars().count() <= 42), "trop large : {text}");
         }
     }

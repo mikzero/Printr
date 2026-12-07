@@ -135,6 +135,9 @@ fn path(from: f64, to: f64) -> String {
     if i18n::en() {
         return format!("from the {from} to the {to}");
     }
+    if i18n::it() {
+        return format!("da {from} verso {to}");
+    }
     let vowel = |d: &str| d.starts_with(['e', 'o']);
     let from = if vowel(from) { format!("de l'{from}") } else { format!("du {from}") };
     let to = if vowel(to) { format!("vers l'{to}") } else { format!("vers le {to}") };

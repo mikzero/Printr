@@ -90,15 +90,15 @@ pub fn available() -> bool {
 }
 
 /// Lance Barnum et lit sa réponse JSON.
-fn run(command: &[String], who: &Who, date: NaiveDate, variant: Option<&str>, english: bool) -> Result<Reading> {
+fn run(command: &[String], who: &Who, date: NaiveDate, variant: Option<&str>, lang: Option<&str>) -> Result<Reading> {
     let (program, base) = command.split_first().context(i18n::t("commande Barnum vide", "empty Barnum command"))?;
     let mut cmd = Command::new(program);
     cmd.args(base);
     // Options d'abord, sous la forme `--option=valeur`, puis `--` : un signe ou une variante
     // venus de l'appli ne peuvent jamais être pris pour une option de Barnum.
     cmd.arg(format!("--date={date}")).arg("--json");
-    if english {
-        cmd.arg("--lang=en");
+    if let Some(code) = lang {
+        cmd.arg(format!("--lang={code}"));
     }
     if let Some(variant) = variant {
         cmd.arg(format!("--sel={variant}"));
@@ -137,7 +137,9 @@ fn run(command: &[String], who: &Who, date: NaiveDate, variant: Option<&str>, en
     if !status.success() {
         // « barnum: error: signe inconnu : … » : on garde le message utile.
         let message = stderr.lines().last().unwrap_or(i18n::t("erreur inconnue", "unknown error"));
-        if english && message.contains("--lang") {
+        // Seul un Barnum d'avant 0.3 refuse `--lang` : en anglais on recommence en français.
+        // En italien l'erreur reste visible, le ticket ne redevient pas français à moitié.
+        if lang == Some("en") && message.contains("--lang") {
             return Err(OldBarnum.into());
         }
         bail!("{}", message.trim_start_matches("barnum: error: "));
@@ -171,13 +173,17 @@ fn gauge(note: u8) -> String {
 /// Les libellés suivent la langue de la lecture, pas celle de l'installation : un ticket écrit par
 /// un Barnum qui ne parle que français reste entièrement en français.
 fn render(r: &Reading, sky: bool) -> Doc {
-    let lang = if r.langue.as_deref() == Some("en") { i18n::Lang::En } else { i18n::Lang::Fr };
+    let lang = match r.langue.as_deref() {
+        Some("en") => i18n::Lang::En,
+        Some("it") => i18n::Lang::It,
+        _ => i18n::Lang::Fr,
+    };
     i18n::with_lang(lang, || render_in_language(r, sky))
 }
 
 fn render_in_language(r: &Reading, sky: bool) -> Doc {
     let mut doc = Doc::new();
-    doc.header(&format!("Horoscope · {}", r.signe));
+    doc.header(&tr!("Horoscope · {}", "Horoscope · {}", r.signe));
     if let Some(moon) = &r.lune {
         doc.text(&tr!("Lune : {} en {}", "Moon: {} in {}", moon.phase, moon.signe), Style::default().small().center());
     }
@@ -219,10 +225,22 @@ fn render_in_language(r: &Reading, sky: bool) -> Doc {
     doc
 }
 
+/// `en` ou `it` quand l'installation n'est pas en français. Barnum 0.3 connaît `en` ;
+/// `it` exige le module `langues/it.py` installé à côté.
+fn barnum_lang() -> Option<&'static str> {
+    if i18n::en() {
+        Some("en")
+    } else if i18n::it() {
+        Some("it")
+    } else {
+        None
+    }
+}
+
 pub fn build(who: Who, date: NaiveDate, sky: bool, variant: Option<&str>) -> Result<Doc> {
     let command = command();
-    let reading = match run(&command, &who, date, variant, i18n::en()) {
-        Err(e) if e.is::<OldBarnum>() => run(&command, &who, date, variant, false)?,
+    let reading = match run(&command, &who, date, variant, barnum_lang()) {
+        Err(e) if e.is::<OldBarnum>() => run(&command, &who, date, variant, None)?,
         other => other?,
     };
     Ok(render(&reading, sky))
@@ -270,8 +288,18 @@ mod tests {
     fn missing_program_is_explained() {
         let cmd = vec!["printr-barnum-introuvable".to_owned()];
         let date = NaiveDate::from_ymd_opt(2026, 10, 8).unwrap();
-        let err = run(&cmd, &Who::Sign("lion".into()), date, None, false).err().unwrap();
+        let err = run(&cmd, &Who::Sign("lion".into()), date, None, None).err().unwrap();
         assert!(err.to_string().contains("Barnum introuvable"));
+    }
+
+    #[test]
+    fn italian_reading_gets_italian_labels() {
+        let json = SAMPLE.replacen('{', r#"{"langue": "it","#, 1);
+        let reading: Reading = serde_json::from_str(&json).unwrap();
+        let all = lines(&render(&reading, false)).join("\n");
+        assert!(all.contains("OROSCOPO · LION"), "{all}");
+        assert!(all.contains("Consiglio:"), "{all}");
+        assert!(all.contains("Colore violet"), "{all}");
     }
 
     #[test]
@@ -299,9 +327,9 @@ mod tests {
         // hériterait du fichier encore ouvert en écriture, et l'exécution échouerait (ETXTBSY).
         let cmd = vec!["sh".to_owned(), script.to_string_lossy().into_owned()];
         let date = NaiveDate::from_ymd_opt(2026, 10, 8).unwrap();
-        let err = run(&cmd, &Who::Sign("lion".into()), date, None, true).err().unwrap();
+        let err = run(&cmd, &Who::Sign("lion".into()), date, None, Some("en")).err().unwrap();
         assert!(err.is::<OldBarnum>());
-        let reading = run(&cmd, &Who::Sign("lion".into()), date, None, false).unwrap();
+        let reading = run(&cmd, &Who::Sign("lion".into()), date, None, None).unwrap();
         let all = i18n::with_lang(i18n::Lang::En, || lines(&render(&reading, false)).join("\n"));
         assert!(all.contains("Couleur violet"));
         std::fs::remove_dir_all(&dir).ok();

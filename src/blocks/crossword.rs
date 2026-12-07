@@ -11,13 +11,13 @@
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{Result, anyhow};
-use crosswords::{Cell, GenerateOptions, Language, autodefs, letter_char, level_settings};
+use crosswords::{Cell, GenerateOptions, Language, letter_char, level_settings};
 use image::GrayImage;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
 use super::Ctx;
-use super::arrow_word::{dictionary, known_definitions, language, level_label, remember};
+use super::arrow_word::{Words, define, dictionary, known_definitions, level_label, words};
 use crate::doc::{Align, Doc, Style};
 use crate::draw;
 
@@ -98,9 +98,9 @@ impl Saved {
     }
 }
 
-fn generate(lang: Language, side: usize, level: u8, seed: u64) -> Result<Saved> {
+fn generate(words: Words, side: usize, level: u8, seed: u64) -> Result<Saved> {
     let settings = level_settings(level);
-    let dict = dictionary(lang, settings.min_score)?;
+    let dict = dictionary(words, settings.min_score)?;
     let mut options = GenerateOptions::new(side, side);
     options.seed = seed;
     options.score_weight = settings.score_weight;
@@ -118,7 +118,7 @@ fn generate(lang: Language, side: usize, level: u8, seed: u64) -> Result<Saved> 
                 .collect()
         })
         .collect();
-    let defs = known_definitions(lang).at_level(level);
+    let defs = known_definitions(words).at_level(level);
     let words = solution
         .entries
         .iter()
@@ -134,16 +134,9 @@ fn generate(lang: Language, side: usize, level: u8, seed: u64) -> Result<Saved> 
 }
 
 /// Fait rédiger par Claude les définitions qui manquent.
-fn complete(lang: Language, saved: &mut Saved, level: u8) -> Result<()> {
-    let missing = saved.missing();
-    if missing.is_empty() {
-        return Ok(());
-    }
-    let report = autodefs::generate_for(lang, &missing, &known_definitions(lang), level, |_| {}).map_err(|e| {
-        anyhow!("{}", tr!("définitions par Claude impossibles : {e}", "Claude could not write the clues: {e}"))
-    })?;
-    remember(lang, &report.definitions, level, &report.model)?;
-    let written: HashMap<&str, &str> = report.definitions.iter().map(|(w, d)| (w.as_str(), d.as_str())).collect();
+fn complete(words: Words, saved: &mut Saved, level: u8) -> Result<()> {
+    let written_pairs = define(words, &saved.missing(), level)?;
+    let written: HashMap<&str, &str> = written_pairs.iter().map(|(w, d)| (w.as_str(), d.as_str())).collect();
     for w in saved.words.iter_mut().filter(|w| w.clue.is_none()) {
         if let Some(clue) = written.get(w.word.as_str()) {
             w.clue = Some(clue.to_string());
@@ -233,7 +226,10 @@ fn clue(w: &Word) -> String {
 /// Définitions à la française : une ligne par rangée (horizontalement) et par colonne
 /// (verticalement), les mots d'une même ligne séparés par un tiret.
 fn french_clues(doc: &mut Doc, g: &Saved) {
-    for (across, title) in [(true, "Horizontalement"), (false, "Verticalement")] {
+    for (across, title) in [
+        (true, crate::i18n::t("Horizontalement", "Across")),
+        (false, crate::i18n::t("Verticalement", "Down")),
+    ] {
         doc.feed(1);
         doc.text(title, Style::default().bold().underline());
         for line in 0..g.rows.len().max(g.width()) {
@@ -276,21 +272,22 @@ pub fn build(ctx: &Ctx, options: &Options) -> Result<Doc> {
     let level = options.level.clamp(1, 4);
     let seed = options.seed.unwrap_or_else(|| rand::rng().random_range(1..100_000));
     let side = options.size.side();
-    let lang = language();
-    let key = format!("mots-croises-v1-{side}-n{level}-{seed}-{}", lang.code());
+    let words = words();
+    let lang = words.layout();
+    let key = format!("mots-croises-v1-{side}-n{level}-{seed}-{}", words.code());
     let cache = ctx.cache.as_ref();
 
     let cached: Option<Saved> = cache.filter(|_| !ctx.refresh).and_then(|c| c.get(&key));
     let from_cache = cached.is_some();
     let mut grid = match cached {
         Some(saved) => saved,
-        None => generate(lang, side, level, seed)?,
+        None => generate(words, side, level, seed)?,
     };
     // Définitions manquantes : Claude, une seule fois, à l'impression (l'aperçu ne coûte rien).
     let mut note = None;
     let mut changed = !from_cache;
     if !grid.missing().is_empty() && !grid.claude_tried && !ctx.preview && !options.solution {
-        if let Err(e) = complete(lang, &mut grid, level) {
+        if let Err(e) = complete(words, &mut grid, level) {
             note = Some(tr!(
                 "Définitions indisponibles ({e}) : la longueur est indiquée.",
                 "Clues unavailable ({e}): the word length is shown."

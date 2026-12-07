@@ -8,7 +8,7 @@ use rand::seq::SliceRandom;
 use serde::Deserialize;
 
 use crate::doc::{Align, Doc, Style};
-use crate::i18n::{en, t};
+use crate::i18n::{en, it, t};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -45,12 +45,18 @@ impl Level {
     }
 
     fn challenges(self) -> &'static [&'static str] {
-        let (fr, english) = match self {
-            Level::Easy => (EASY, EASY_EN),
-            Level::Medium => (MEDIUM, MEDIUM_EN),
-            Level::Hard => (HARD, HARD_EN),
+        let (fr, english, italian) = match self {
+            Level::Easy => (EASY, EASY_EN, super::italiano::WORKOUT_EASY),
+            Level::Medium => (MEDIUM, MEDIUM_EN, super::italiano::WORKOUT_MEDIUM),
+            Level::Hard => (HARD, HARD_EN, super::italiano::WORKOUT_HARD),
         };
-        if en() { english } else { fr }
+        if en() {
+            english
+        } else if it() {
+            italian
+        } else {
+            fr
+        }
     }
 }
 

@@ -34,7 +34,7 @@ pub enum Kind {
 
 /// Les réglages que l'appli peut modifier, dans l'ordre où elle les présente.
 pub const SETTINGS: &[(&str, Kind)] = &[
-    ("PRINTR_LANG", Kind::Choice(&["fr", "en"])),
+    ("PRINTR_LANG", Kind::Choice(&["fr", "en", "it"])),
     ("PRINTR_CITY", Kind::Text),
     ("PRINTR_UNITS", Kind::Choice(&["imperial"])),
     ("PRINTR_DEVICE", Kind::Device),

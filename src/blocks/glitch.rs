@@ -185,7 +185,13 @@ const MESSAGES_EN: &[&str] = &[
 
 /// Messages en anglais, selon la langue en vigueur.
 fn messages() -> &'static [&'static str] {
-    if i18n::en() { MESSAGES_EN } else { MESSAGES }
+    if i18n::en() {
+        MESSAGES_EN
+    } else if i18n::it() {
+        super::italiano::GLITCH
+    } else {
+        MESSAGES
+    }
 }
 
 /// Messages qui dépendent de l'heure, glissés de temps en temps.

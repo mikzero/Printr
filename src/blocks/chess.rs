@@ -518,12 +518,20 @@ pub fn build(ctx: &Ctx, solution: bool) -> Result<Doc> {
     };
     doc.text(to_play, Style::default().bold().center());
     let moves = puzzle.solution.len().div_ceil(2);
+    // La « s » du pluriel français ne si attacca a una parola italiana: la parola intera segue la lingua.
+    let unit = match (moves > 1, i18n::lang()) {
+        (false, i18n::Lang::It) => "mossa",
+        (true, i18n::Lang::It) => "mosse",
+        (false, i18n::Lang::En) => "move",
+        (true, i18n::Lang::En) => "moves",
+        (false, _) => "coup",
+        (true, _) => "coups",
+    };
     doc.text(
         &tr!(
-            "en {moves} coup{} · niveau {}",
-            "in {moves} move{} · rating {}",
-            if moves > 1 { "s" } else { "" },
-            puzzle.rating
+            "en {moves} {unit} · niveau {rating}",
+            "in {moves} {unit} · rating {rating}",
+            rating = puzzle.rating,
         ),
         Style::default().small().center(),
     );

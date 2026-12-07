@@ -90,7 +90,13 @@ pub struct Coupon<'a> {
 pub fn build(coupon: &Coupon, today: NaiveDate) -> Doc {
     let mut rng = StdRng::from_rng(&mut rand::rng());
     let count = coupon.count.clamp(1, 6) as usize;
-    let mut ideas = if i18n::en() { IDEAS_EN.to_vec() } else { IDEAS.to_vec() };
+    let mut ideas = if i18n::en() {
+        IDEAS_EN.to_vec()
+    } else if i18n::it() {
+        super::italiano::COUPON.to_vec()
+    } else {
+        IDEAS.to_vec()
+    };
     ideas.shuffle(&mut rng);
     let texts: Vec<&str> = match coupon.text.filter(|t| !t.trim().is_empty()) {
         Some(text) => vec![text; count],

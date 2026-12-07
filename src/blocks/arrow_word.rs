@@ -5,16 +5,17 @@
 //! adapté au papier de 80 mm : la grille en image, cases définitions noires numérotées et
 //! flèches de départ, puis les définitions numérotées en texte.
 //!
-//! Grilles en français, ou en anglais pour une installation en anglais (CrossWords 1.1) : chaque
-//! langue a son dictionnaire, ses définitions et ses grilles en cache.
+//! Grilles en français, en italien ou en anglais : chaque langue a son dictionnaire, ses
+//! définitions et ses grilles en cache. L'italien garde la présentation française (chiffres
+//! romains) et une liste de mots embarquée ; Claude rédige les définitions en italien.
 //!
-//! Définitions : le cache de CrossWords (`definitions.txt`, `definitions-en.txt` en anglais), complété à l'impression par Claude
+//! Définitions : le cache de CrossWords (`definitions.txt`, `definitions-it.txt`, `definitions-en.txt`), complété à l'impression par Claude
 //! pour les mots inconnus (jamais en aperçu). Grille et définitions sont gardées par numéro :
 //! la solution se réimprime à l'identique, sans nouvel appel.
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::{BufReader, Write};
+use std::io::{BufReader, Cursor, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -151,51 +152,97 @@ impl Grille {
 
 // ---- Dictionnaire et définitions de CrossWords ----
 
-/// Langue des grilles : celle de l'installation.
-pub(super) fn language() -> Language {
-    if crate::i18n::en() { Language::En } else { Language::Fr }
+/// Langue des mots, distincte de la présentation (l'italien reste « à la française »).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Words {
+    Fr,
+    En,
+    It,
 }
 
-/// Dictionnaire par seuil de fréquence, chargé une fois (la liste est téléchargée par curl au
-/// tout premier usage, dans le cache de CrossWords).
-pub(super) fn dictionary(lang: Language, min_score: u32) -> Result<Arc<Dictionary>> {
+impl Words {
+    pub(super) fn code(self) -> &'static str {
+        match self {
+            Words::Fr => "fr",
+            Words::En => "en",
+            Words::It => "it",
+        }
+    }
+
+    /// Chiffres romains en français et en italien ; cases numérotées en anglais.
+    pub(super) fn layout(self) -> Language {
+        match self {
+            Words::En => Language::En,
+            Words::Fr | Words::It => Language::Fr,
+        }
+    }
+}
+
+/// Langue des grilles : celle de l'installation.
+pub(super) fn words() -> Words {
+    if crate::i18n::en() {
+        Words::En
+    } else if crate::i18n::it() {
+        Words::It
+    } else {
+        Words::Fr
+    }
+}
+
+/// Dictionnaire par seuil de fréquence, chargé une fois. Français et anglais : la liste de
+/// CrossWords, téléchargée au premier usage. Italien : la liste embarquée.
+pub(super) fn dictionary(words: Words, min_score: u32) -> Result<Arc<Dictionary>> {
     /// Dictionnaires chargés, par langue et seuil.
     type Dicts = HashMap<(&'static str, u32), Arc<Dictionary>>;
     static DICTS: OnceLock<Mutex<Dicts>> = OnceLock::new();
     let mut dicts = DICTS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(dict) = dicts.get(&(lang.code(), min_score)) {
+    if let Some(dict) = dicts.get(&(words.code(), min_score)) {
         return Ok(Arc::clone(dict));
     }
-    let path = wordlist::for_language(lang, |_| {}).context(crate::i18n::t(
-        "liste de mots de CrossWords indisponible (premier téléchargement)",
-        "CrossWords word list unavailable (first download)",
-    ))?;
-    let file = File::open(&path).with_context(|| format!("{} illisible", path.display()))?;
-    let dict = Arc::new(Dictionary::from_reader(BufReader::new(file), min_score)?);
-    dicts.insert((lang.code(), min_score), Arc::clone(&dict));
+    let dict = Arc::new(match words {
+        Words::It => italian_dictionary(min_score)?,
+        other => {
+            let path = wordlist::for_language(other.layout(), |_| {}).context(crate::i18n::t(
+                "liste de mots de CrossWords indisponible (premier téléchargement)",
+                "CrossWords word list unavailable (first download)",
+            ))?;
+            let file = File::open(&path).with_context(|| format!("{} illisible", path.display()))?;
+            Dictionary::from_reader(BufReader::new(file), min_score)?
+        }
+    });
+    dicts.insert((words.code(), min_score), Arc::clone(&dict));
     Ok(dict)
 }
 
-/// Le cache de définitions de CrossWords, un fichier par langue (comme sa commande).
-fn definitions_path(lang: Language) -> Option<PathBuf> {
-    let name = match lang {
-        Language::En => "definitions-en.txt",
-        _ => "definitions.txt",
+fn italian_dictionary(min_score: u32) -> Result<Dictionary> {
+    Dictionary::from_reader(Cursor::new(include_str!("../../data/it-words.txt")), min_score).context(crate::i18n::t(
+        "liste de mots italienne illisible",
+        "Italian word list unreadable",
+    ))
+}
+
+/// Le cache de définitions, un fichier par langue. L'italien n'écrit pas dans `definitions.txt`,
+/// qui resterait mêlé au français.
+fn definitions_path(words: Words) -> Option<PathBuf> {
+    let name = match words {
+        Words::En => "definitions-en.txt",
+        Words::It => "definitions-it.txt",
+        Words::Fr => "definitions.txt",
     };
     wordlist::cache_dir().map(|dir| dir.join(name))
 }
 
-/// Toutes les définitions connues (tous niveaux) : le cache de CrossWords.
-pub(super) fn known_definitions(lang: Language) -> Definitions {
-    definitions_path(lang)
+/// Toutes les définitions connues (tous niveaux).
+pub(super) fn known_definitions(words: Words) -> Definitions {
+    definitions_path(words)
         .and_then(|p| File::open(p).ok())
         .and_then(|f| Definitions::from_reader(BufReader::new(f)).ok())
         .unwrap_or_default()
 }
 
-/// Ajoute des définitions rédigées au cache de CrossWords, au même format que sa commande.
-pub(super) fn remember(lang: Language, defs: &[(String, String)], level: u8, model: &str) -> Result<()> {
-    let Some(path) = definitions_path(lang) else { return Ok(()) };
+/// Ajoute des définitions rédigées au cache, au même format que CrossWords.
+pub(super) fn remember(words: Words, defs: &[(String, String)], level: u8, model: &str) -> Result<()> {
+    let Some(path) = definitions_path(words) else { return Ok(()) };
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -207,31 +254,151 @@ pub(super) fn remember(lang: Language, defs: &[(String, String)], level: u8, mod
     Ok(())
 }
 
-fn generate(lang: Language, width: usize, height: usize, level: u8, seed: u64) -> Result<Grille> {
-    let dict = dictionary(lang, level_settings(level).min_score)?;
+fn generate(words: Words, width: usize, height: usize, level: u8, seed: u64) -> Result<Grille> {
+    let dict = dictionary(words, level_settings(level).min_score)?;
     let mut options = FlechesOptions::new(width, height).with_level(level);
     options.seed = seed;
     let (fleches, _) = generate_fleches(&dict, &options)
         .map_err(|e| anyhow!("{}", tr!("grille impossible : {e}", "could not build the grid: {e}")))?;
-    let defs = known_definitions(lang).at_level(level);
-    parse(&fleches.to_json_in(Some(&defs), Some(seed), Some(level), lang))
+    let defs = known_definitions(words).at_level(level);
+    parse(&fleches.to_json_in(Some(&defs), Some(seed), Some(level), words.layout()))
 }
+
+/// Fait rédiger par Claude les définitions qui manquent. Renvoie les couples acceptés.
+pub(super) fn define(words: Words, missing: &[String], level: u8) -> Result<Vec<(String, String)>> {
+    if missing.is_empty() {
+        return Ok(Vec::new());
+    }
+    if words == Words::It {
+        return define_italian(missing, level);
+    }
+    let lang = words.layout();
+    let report = autodefs::generate_for(lang, missing, &known_definitions(words), level, |_| {}).map_err(|e| {
+        anyhow!("{}", tr!("définitions par Claude impossibles : {e}", "Claude could not write the clues: {e}"))
+    })?;
+    remember(words, &report.definitions, level, &report.model)?;
+    Ok(report.definitions)
+}
+
+/// Définitions italiennes. CrossWords ne rédige qu'en français et en anglais : on passe par
+/// le client Claude de Printr, avec les mêmes limites de case (30 caractères, 11 lettres).
+fn define_italian(missing: &[String], level: u8) -> Result<Vec<(String, String)>> {
+    let system = italian_clue_system(level);
+    let claude = crate::claude::Claude::from_env().context(crate::i18n::t(
+        "définitions par Claude impossibles : Claude n'est pas configuré",
+        "Claude could not write the clues: Claude is not configured",
+    ))?;
+    let schema = serde_json::json!({
+        "type": "object",
+        "properties": {
+            "definitions": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "mot": {"type": "string"},
+                        "definition": {"type": "string"}
+                    },
+                    "required": ["mot", "definition"],
+                    "additionalProperties": false
+                }
+            }
+        },
+        "required": ["definitions"],
+        "additionalProperties": false
+    });
+    #[derive(serde::Deserialize)]
+    struct Batch {
+        definitions: Vec<Item>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Item {
+        mot: String,
+        definition: String,
+    }
+    let mut todo: Vec<String> = missing.to_vec();
+    let mut done = Vec::new();
+    let mut feedback = String::new();
+    for _round in 0..2 {
+        if todo.is_empty() {
+            break;
+        }
+        let mut retry = Vec::new();
+        let mut notes = Vec::new();
+        for chunk in todo.chunks(40) {
+            let mut prompt = format!("Parole da definire:\n{}", chunk.join("\n"));
+            if !feedback.is_empty() {
+                prompt.push_str("\n\nQueste definizioni sono state rifiutate, proponine altre:\n");
+                prompt.push_str(&feedback);
+            }
+            let batch: Batch = claude.generate(
+                &system,
+                &prompt,
+                schema.clone(),
+                if level >= 3 { "medium" } else { "low" },
+            )?;
+            let got: HashMap<String, String> = batch
+                .definitions
+                .into_iter()
+                .map(|item| {
+                    let word = item.mot.trim().to_uppercase();
+                    let text = item.definition.trim().trim_end_matches('.').to_string();
+                    (word, text)
+                })
+                .collect();
+            for word in chunk {
+                match got.get(word) {
+                    Some(text) => match autodefs::check(word, text) {
+                        Ok(()) => done.push((word.clone(), text.clone())),
+                        Err(why) => {
+                            retry.push(word.clone());
+                            notes.push(format!("{word}: {text} ({why})"));
+                        }
+                    },
+                    None => {
+                        retry.push(word.clone());
+                        notes.push(format!("{word}: mancante"));
+                    }
+                }
+            }
+        }
+        todo = retry;
+        feedback = notes.join("\n");
+    }
+    remember(Words::It, &done, level, claude.model())?;
+    Ok(done)
+}
+
+fn italian_clue_system(level: u8) -> String {
+    let style = match level.clamp(1, 4) {
+        1 => "Livello 1 su 4, facile: sinonimo diretto. Esempi: CASA: «Abitazione»; MARE: «Distesa salata»; ANNO: «Dodici mesi».",
+        2 => "Livello 2 su 4, medio: definizione esatta ma meno immediata. Esempi: CASA: «Tetto sotto cui si vive»; MARE: «Dove si fa il bagno salato».",
+        3 => "Livello 3 su 4, difficile: perifrasi o senso figurato, comunque esatto. Esempi: ESTATE: «Finisce a settembre»; ROMA: «Città dei sette colli».",
+        _ => "Livello 4 su 4, molto difficile: doppio senso o gioco di parole, giusto solo a risposta trovata. Un punto interrogativo finale può segnalare il gioco. Esempi: LENTE: «Ingoia chi non ha fretta»; BANCO: «Ci si siede e ci si appoggia i gomiti».",
+    };
+    format!("{IT_CLUE_RULES}\n\n{style}")
+}
+
+const IT_CLUE_RULES: &str = "Scrivi definizioni di cruciverba in italiano.
+
+Ogni parola è in maiuscolo, senza accenti. Nel campo mot ricopiala tale e quale. Se più letture sono possibili, scegli la più naturale in una griglia: PERCHE è «perché», CITTA è «città», PERO è il pero.
+
+La definizione:
+- è breve, da 1 a 5 parole, al massimo 30 caratteri, e nessuna parola supera 11 lettere;
+- ha la stessa forma della risposta: un plurale si definisce al plurale, un verbo alla stessa persona e allo stesso tempo;
+- non contiene la risposta, né una parola della stessa famiglia, né una variante ortografica;
+- è in italiano naturale, mai in senso volgare;
+- per un nome proprio o una sigla, un indizio corto;
+- ha l'iniziale maiuscola e non il punto finale.";
 
 /// Fait rédiger par Claude les définitions qui manquent. Renvoie le nombre de mots restés
 /// sans définition.
-fn complete(lang: Language, grille: &mut Grille, level: u8) -> Result<usize> {
-    let missing = grille.missing();
-    if missing.is_empty() {
-        return Ok(0);
-    }
-    let report = autodefs::generate_for(lang, &missing, &known_definitions(lang), level, |_| {}).map_err(|e| {
-        anyhow!("{}", tr!("définitions par Claude impossibles : {e}", "Claude could not write the clues: {e}"))
-    })?;
-    remember(lang, &report.definitions, level, &report.model)?;
-    let written: HashMap<&str, &str> = report.definitions.iter().map(|(w, d)| (w.as_str(), d.as_str())).collect();
+fn complete(words: Words, grille: &mut Grille, level: u8) -> Result<usize> {
+    let written_pairs = define(words, &grille.missing(), level)?;
+    let written: HashMap<&str, &str> = written_pairs.iter().map(|(w, d)| (w.as_str(), d.as_str())).collect();
     for def in grille.definitions.iter_mut().filter(|d| d.texte.is_none()) {
         if let Some(text) = written.get(grille.mots[def.mot].mot.as_str()) {
-            def.texte = Some(text.to_string());
+            def.texte = Some((*text).to_string());
         }
     }
     Ok(grille.missing().len())
@@ -359,11 +526,13 @@ pub fn build(ctx: &Ctx, options: &Options) -> Result<Doc> {
     let level = options.level.clamp(1, 4);
     let seed = options.seed.unwrap_or_else(|| rand::rng().random_range(1..100_000));
     let (width, height) = options.size.dims();
-    let lang = language();
+    let words = words();
     // Clé française inchangée : les grilles déjà gardées restent valables.
-    let key = match lang {
-        Language::En => format!("arrow-words-v2-{width}x{height}-n{level}-{seed}-en"),
-        _ => format!("mots-fleches-v2-{width}x{height}-n{level}-{seed}"),
+    // L'italien a son propre suffixe, sinon une grille française en cache serait réimprimée.
+    let key = match words {
+        Words::En => format!("arrow-words-v2-{width}x{height}-n{level}-{seed}-en"),
+        Words::It => format!("cruciverba-frecce-v1-{width}x{height}-n{level}-{seed}-it"),
+        Words::Fr => format!("mots-fleches-v2-{width}x{height}-n{level}-{seed}"),
     };
     let cache = ctx.cache.as_ref();
 
@@ -371,13 +540,13 @@ pub fn build(ctx: &Ctx, options: &Options) -> Result<Doc> {
     let from_cache = cached.is_some();
     let Saved { mut grille, mut claude_tried } = match cached {
         Some(saved) => saved,
-        None => Saved { grille: generate(lang, width, height, level, seed)?, claude_tried: false },
+        None => Saved { grille: generate(words, width, height, level, seed)?, claude_tried: false },
     };
     // Définitions manquantes : Claude, une seule fois, à l'impression (l'aperçu ne coûte rien).
     let mut note = None;
     let mut changed = !from_cache;
     if !grille.missing().is_empty() && !claude_tried && !ctx.preview && !options.solution {
-        match complete(lang, &mut grille, level) {
+        match complete(words, &mut grille, level) {
             Ok(_) => claude_tried = true,
             Err(e) => {
                 note = Some(tr!(
@@ -487,6 +656,22 @@ mod tests {
         {"numero": 11, "ligne": 4, "colonne": 0, "fleche": "bas-droite", "mot": 4, "texte": "Vraie"}
       ]
     }"####;
+
+    #[test]
+    fn italian_words_fill_a_small_grid() {
+        let dict = italian_dictionary(22).unwrap();
+        assert!(dict.len() > 8_000, "{}", dict.len());
+        for (w, h, seed, attempts) in [(7usize, 9usize, 3u64, 40u32), (11, 13, 11, 400)] {
+            let mut opts = FlechesOptions::new(w, h).with_level(1);
+            opts.seed = seed;
+            opts.attempts = attempts;
+            generate_fleches(&dict, &opts).unwrap_or_else(|e| panic!("{w}×{h}: {e}"));
+        }
+        let mut crossword = crosswords::GenerateOptions::new(11, 11);
+        crossword.seed = 4;
+        crossword.score_weight = level_settings(1).score_weight;
+        crosswords::generate(&dict, &crossword).expect("cruciverba italiano");
+    }
 
     #[test]
     fn reads_the_documented_format() {

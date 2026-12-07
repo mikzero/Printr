@@ -2,11 +2,22 @@
 // Preact + htm, sans étape de compilation.
 
 import { html, render, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from '/vendor/preact-htm.mjs';
+import { IT_MAP } from '/it.js';
 
-// Langue de l'installation (PRINTR_LANG côté serveur), lue dans <html lang> : T('Bonjour', 'Hello').
+// Langue de l'installation (PRINTR_LANG côté serveur), lue dans <html lang>.
+// T('Bonjour', 'Hello', 'Buongiorno') — le 3e argument est optionnel ; sinon IT_MAP[français].
 const EN = document.documentElement.lang === 'en';
-const LOCALE = EN ? 'en-US' : 'fr-FR';
-const T = (fr, en) => (EN ? en : fr);
+const IT = document.documentElement.lang === 'it';
+const LOCALE = IT ? 'it-IT' : EN ? 'en-US' : 'fr-FR';
+const T = (fr, en, it) => {
+  if (IT) {
+    if (it !== undefined) return it;
+    if (typeof fr === 'string' && Object.prototype.hasOwnProperty.call(IT_MAP, fr)) return IT_MAP[fr];
+    if (Array.isArray(fr)) return fr.map((x) => IT_MAP[x] ?? x);
+    return fr;
+  }
+  return EN ? en : fr;
+};
 
 // ============================================================================
 // Outils
@@ -36,7 +47,7 @@ async function api(method, path, body) {
   let data = null;
   try { data = await res.json(); } catch { /* corps vide */ }
   if (res.status === 401 && path !== '/api/login') bus.emit('unauthorized');
-  if (!res.ok) throw new Error(data?.error ? capitalize(data.error) : T(`Erreur ${res.status}`, `Error ${res.status}`));
+  if (!res.ok) throw new Error(data?.error ? capitalize(data.error) : T(`Erreur ${res.status}`, `Error ${res.status}`, `Errore ${res.status}`));
   return data;
 }
 
@@ -70,7 +81,7 @@ function printedToast(r, message = T('Imprimé !', 'Printed!'), emoji = '🧾') 
   bus.emit('printer');
   if (r?.stalled) return toast(T('L’imprimante ne prend plus rien (capot, papier ?) : le ticket sortira quand elle sera prête.', 'The printer is not taking anything (cover, paper?): the ticket will come out when it is ready.'), 'warn', '⏳');
   if (r?.queued) return toast(printerState(r.printer_status).queued(), 'warn', '⏳');
-  if (r?.errors?.length) return toast(T(`Imprimé, avec ${r.errors.length} bloc(s) en erreur`, `Printed, with ${r.errors.length} block(s) in error`), 'error', '⚠️');
+  if (r?.errors?.length) return toast(T(`Imprimé, avec ${r.errors.length} bloc(s) en erreur`, `Printed, with ${r.errors.length} block(s) in error`, `Stampato, con ${r.errors.length} sched${r.errors.length > 1 ? 'e' : 'a'} in errore`), 'error', '⚠️');
   return toast(message, 'ok', emoji);
 }
 const capitalize = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -192,7 +203,7 @@ const TONES = [['serieux', T('Sérieux', 'Serious')], ['farfelu', T('Farfelu', '
 const MATH_LEVELS = [['debutant', T('Débutant', 'Beginner')], ['facile', T('Facile', 'Easy')], ['moyen', T('Moyen', 'Medium')], ['difficile', T('Difficile', 'Hard')]];
 const MATH_OPERATIONS = [['addition', '+', T('Additions', 'Additions')], ['subtraction', '−', T('Soustractions', 'Subtractions')],
   ['multiplication', '×', T('Multiplications', 'Multiplications')], ['division', '÷', T('Divisions', 'Divisions')]];
-const MATH_TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => [n, String(n), T(`Table de ${n}`, `${n} times table`)]);
+const MATH_TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => [n, String(n), T(`Table de ${n}`, `${n} times table`, `Tabellina del ${n}`)]);
 const LEVELS = [['facile', T('Facile', 'Easy')], ['moyen', T('Moyen', 'Medium')], ['difficile', T('Difficile', 'Hard')]];
 const WORD_THEMES = [
   ['', T('Au hasard', 'Random')], ['animaux', T('Animaux', 'Animals')], ['fruits_legumes', T('Fruits et légumes', 'Fruit and vegetables')],
@@ -226,7 +237,7 @@ const SERVER = { mqtt: null, autoUpdate: false, lastUpdate: null, city: null };
 // Champ « Ville » des blocs à lieu (météo, air, soleil, ciel) : vide, c'est la ville des réglages.
 const cityField = () => ({
   key: 'location', label: T('Ville', 'City'), kind: 'text',
-  get placeholder() { return SERVER.city ? T(`${SERVER.city} (ville des réglages)`, `${SERVER.city} (default city)`) : T('Lyon, ou « 45.76,4.83 »', 'Lyon, or "45.76,4.83"'); },
+  get placeholder() { return SERVER.city ? T(`${SERVER.city} (ville des réglages)`, `${SERVER.city} (default city)`, `${SERVER.city} (città delle impostazioni)`) : T('Lyon, ou « 45.76,4.83 »', 'Lyon, or "45.76,4.83"'); },
   get help() { return SERVER.city ? '' : T('Astuce : une ville par défaut se règle dans Mon compte → Réglages.', 'Tip: a default city can be set in My account → Settings.'); },
 });
 const citySummary = (b) => b.location || SERVER.city || '';
@@ -264,7 +275,7 @@ const BLOCKS = [
       { key: 'date', label: T('… ou une date précise', '… or a set date'), kind: 'date' },
     ],
     summary: (b) => (b.date ? new Date(`${b.date}T12:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' })
-      : Number(b.offset) ? T(`dans ${b.offset} j`, `in ${b.offset} d`) : ''),
+      : Number(b.offset) ? T(`dans ${b.offset} j`, `in ${b.offset} d`, `tra ${b.offset} g`) : ''),
   },
   {
     type: 'separator', label: T('Séparateur', 'Separator'), emoji: '➖', group: G.layout, desc: T('Une ligne de séparation', 'A dividing line'),
@@ -275,7 +286,7 @@ const BLOCKS = [
     type: 'feed', label: T('Espace', 'Space'), emoji: '↕️', group: G.layout, desc: T("De l'air entre deux blocs", 'Some air between two blocks'),
     defaults: { lines: 1 },
     fields: [{ key: 'lines', label: T('Lignes vides', 'Empty lines'), kind: 'number', min: 1, max: 10 }],
-    summary: (b) => T(`${b.lines} ligne${b.lines > 1 ? 's' : ''}`, `${b.lines} line${b.lines > 1 ? 's' : ''}`),
+    summary: (b) => T(`${b.lines} ligne${b.lines > 1 ? 's' : ''}`, `${b.lines} line${b.lines > 1 ? 's' : ''}`, `${b.lines} rig${b.lines > 1 ? 'he' : 'a'}`),
   },
   { type: 'cut', label: T('Coupe', 'Cut'), emoji: '✂️', group: G.layout, desc: T('Coupe le papier ici : la suite sort sur un autre ticket', 'Cuts the paper here: the rest comes out on another ticket'), defaults: {}, fields: [] },
   {
@@ -337,7 +348,7 @@ const BLOCKS = [
       { key: 'birth_date', label: T('… ou date de naissance', '… or birth date'), kind: 'date', help: T('Si elle est indiquée, Barnum en déduit le signe.', 'If it is given, Barnum works out the sign from it.') },
       { key: 'sky', label: T("Afficher le ciel du jour", "Show today's sky"), kind: 'toggle', help: T('La position des planètes, et celles qui sont rétrogrades.', 'The position of the planets, and which ones are retrograde.') },
     ],
-    summary: (b) => (b.birth_date ? T(`Né le ${b.birth_date}`, `Born on ${b.birth_date}`) : label(SIGNS, b.sign)),
+    summary: (b) => (b.birth_date ? T(`Né le ${b.birth_date}`, `Born on ${b.birth_date}`, `Nato il ${b.birth_date}`) : label(SIGNS, b.sign)),
   },
   {
     type: 'horoscope', label: T('Horoscope Claude', 'Claude horoscope'), emoji: '🔮', group: G.daily, desc: T('Sérieux, farfelu… ou insultant', 'Serious, silly… or insulting'), ai: true,
@@ -481,7 +492,7 @@ const BLOCKS = [
     summary: (b) => {
       const lv = ({ 1: T('Facile', 'Easy'), 2: T('Moyen', 'Medium'), 3: T('Difficile', 'Hard'), 4: 'Expert' })[b.level] || '';
       const sz = ({ petit: T('petite', 'small'), moyen: T('moyenne', 'medium'), grand: T('grande', 'large') })[b.size] || '';
-      return T(`${lv} · ${sz} grille`, `${lv} · ${sz} grid`);
+      return T(`${lv} · ${sz} grille`, `${lv} · ${sz} grid`, `${lv} · griglia ${sz}`);
     },
   },
   {
@@ -497,7 +508,7 @@ const BLOCKS = [
     summary: (b) => {
       const lv = ({ 1: T('Facile', 'Easy'), 2: T('Moyen', 'Medium'), 3: T('Difficile', 'Hard'), 4: 'Expert' })[b.level] || '';
       const sz = ({ petit: T('petite', 'small'), moyen: T('moyenne', 'medium'), grand: T('grande', 'large') })[b.size] || '';
-      return T(`${lv} · ${sz} grille`, `${lv} · ${sz} grid`);
+      return T(`${lv} · ${sz} grille`, `${lv} · ${sz} grid`, `${lv} · griglia ${sz}`);
     },
   },
   {
@@ -566,7 +577,7 @@ const BLOCKS = [
     ],
     summary: (b) => {
       const ops = b.operations?.length ? ` · ${b.operations.map((o) => label(MATH_OPERATIONS, o)).join(' ')}` : '';
-      return T(`${label(MATH_LEVELS, b.difficulty)}${ops} · ${b.count} opérations`, `${label(MATH_LEVELS, b.difficulty)}${ops} · ${b.count} operations`);
+      return T(`${label(MATH_LEVELS, b.difficulty)}${ops} · ${b.count} opérations`, `${label(MATH_LEVELS, b.difficulty)}${ops} · ${b.count} operations`, `${label(MATH_LEVELS, b.difficulty)}${ops} · ${b.count} operazioni`);
     },
   },
   {
@@ -683,7 +694,7 @@ const BLOCKS = [
       { key: 'servings', label: T('Pour combien de personnes', 'Servings'), kind: 'number', min: 1, max: 20 },
       { key: 'steps', label: T('Imprimer les étapes', 'Print the steps'), kind: 'toggle', help: T('Sinon, seulement les ingrédients : une liste de courses.', 'Otherwise, only the ingredients: a shopping list.') },
     ],
-    summary: (b) => (b.dish ? T(`${b.dish} · ${b.servings} pers.`, `${b.dish} · serves ${b.servings}`) : T('Aucun plat', 'No dish')),
+    summary: (b) => (b.dish ? T(`${b.dish} · ${b.servings} pers.`, `${b.dish} · serves ${b.servings}`, `${b.dish} · ${b.servings} pers.`) : T('Aucun plat', 'No dish')),
   },
   {
     type: 'recipe_from_ingredients', label: T('Qu’est-ce qu’on mange ?', 'What’s for dinner?'), emoji: '🥕', group: G.org, desc: T('Les ingrédients qu’on a, Claude trouve la recette', 'What’s in the fridge, Claude finds the recipe'), ai: true,
@@ -713,7 +724,7 @@ const BLOCKS = [
       { key: 'days', label: T('Jours', 'Days'), kind: 'number', min: 1, max: 7 },
       { key: 'title', label: T('Titre', 'Title'), kind: 'text', placeholder: 'Agenda' },
     ],
-    summary: (b) => T(`${b.days} jour${b.days > 1 ? 's' : ''}`, `${b.days} day${b.days > 1 ? 's' : ''}`),
+    summary: (b) => T(`${b.days} jour${b.days > 1 ? 's' : ''}`, `${b.days} day${b.days > 1 ? 's' : ''}`, `${b.days} giorn${b.days > 1 ? 'i' : 'o'}`),
   },
   {
     type: 'bins', label: T('Poubelles', 'Bins'), emoji: '🗑️', group: G.org, desc: T('« Ce soir, on sort le bac jaune »', '“Tonight, put out the yellow bin”'),
@@ -862,7 +873,7 @@ function composerFromPreset(preset, copy = false) {
   const t = preset.ticket || {};
   return {
     id: copy ? null : preset.id,
-    name: copy ? T(`${preset.name} (copie)`, `${preset.name} (copy)`) : preset.name,
+    name: copy ? T(`${preset.name} (copie)`, `${preset.name} (copy)`, `${preset.name} (copia)`) : preset.name,
     icon: preset.icon || '🧾',
     shared: copy ? false : !!preset.shared,
     schedules: copy ? [] : clone(preset.schedules || []),
@@ -876,8 +887,8 @@ function composerFromPreset(preset, copy = false) {
 // Planification : jours et heures
 // ============================================================================
 
-const DAY_LETTERS = T(['L', 'M', 'M', 'J', 'V', 'S', 'D'], ['M', 'T', 'W', 'T', 'F', 'S', 'S']);
-const DAY_NAMES = T(['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+const DAY_LETTERS = T(['L', 'M', 'M', 'J', 'V', 'S', 'D'], ['M', 'T', 'W', 'T', 'F', 'S', 'S'], ['L', 'M', 'M', 'G', 'V', 'S', 'D']);
+const DAY_NAMES = T(['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], ['lun.', 'mar.', 'mer.', 'gio.', 'ven.', 'sab.', 'dom.']);
 
 function daysLabel(days) {
   const d = [...days].sort().join('');
@@ -954,7 +965,7 @@ function FamilyBirthdays() {
     } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   return html`<button type="button" class="btn secondary small" disabled=${list === null} onClick=${() => { setDraft(list || ''); setOpen(true); }}>
-      ${count ? T(`${count} personne${count > 1 ? 's' : ''} · Modifier`, `${count} ${count > 1 ? 'people' : 'person'} · Edit`) : T('Ajouter des anniversaires', 'Add birthdays')}</button>
+      ${count ? T(`${count} personne${count > 1 ? 's' : ''} · Modifier`, `${count} ${count > 1 ? 'people' : 'person'} · Edit`, `${count} person${count > 1 ? 'e' : 'a'} · Modifica`) : T('Ajouter des anniversaires', 'Add birthdays')}</button>
     ${open && html`<${Sheet} title=${T('Anniversaires de la famille', 'Family birthdays')} onClose=${() => setOpen(false)} footer=${html`
       <button class="btn secondary" onClick=${() => setOpen(false)}>${T('Annuler', 'Cancel')}</button>
       <button class="btn primary grow" disabled=${busy} onClick=${save}><${Icon} name="check" /> ${T('Enregistrer', 'Save')}</button>`}>
@@ -1210,7 +1221,7 @@ function BlockFields({ data, onChange }) {
   const def = BLOCK[data.type];
   if (!def?.fields.length) {
     const hint = def?.desc?.toLowerCase() || T('ce bloc se suffit à lui-même', 'this block is self-explanatory');
-    return html`<p class="muted first" style="margin-bottom:0">${T(`Rien à régler : ${hint}.`, `Nothing to set up: ${hint}.`)}</p>`;
+    return html`<p class="muted first" style="margin-bottom:0">${T(`Rien à régler : ${hint}.`, `Nothing to set up: ${hint}.`, `Niente da impostare: ${hint}.`)}</p>`;
   }
   const set = (key) => (v) => onChange({ ...data, [key]: v });
   // `when` : champ affiché seulement s'il a un sens pour les réglages en cours.
@@ -1284,9 +1295,9 @@ function PaperMeta({ preview }) {
   const failed = preview.reports.filter((r) => r.error).length;
   const count = preview.reports.length;
   return html`<div class="paper-meta">
-    <span>${T(`≈ ${cm} cm de papier`, `≈ ${cm} cm of paper`)}</span>
-    ${failed ? html`<span style="color:var(--danger)">${T(`${failed} bloc${failed > 1 ? 's' : ''} en erreur`, `${failed} block${failed > 1 ? 's' : ''} in error`)}</span>`
-      : html`<span>${T(`${count} bloc${count > 1 ? 's' : ''}`, `${count} block${count > 1 ? 's' : ''}`)}</span>`}
+    <span>${T(`≈ ${cm} cm de papier`, `≈ ${cm} cm of paper`, `≈ ${cm} cm di carta`)}</span>
+    ${failed ? html`<span style="color:var(--danger)">${T(`${failed} bloc${failed > 1 ? 's' : ''} en erreur`, `${failed} block${failed > 1 ? 's' : ''} in error`, `${failed} sched${failed > 1 ? 'e' : 'a'} in errore`)}</span>`
+      : html`<span>${T(`${count} bloc${count > 1 ? 's' : ''}`, `${count} block${count > 1 ? 's' : ''}`, `${count} sched${count > 1 ? 'e' : 'a'}`)}</span>`}
   </div>`;
 }
 
@@ -1337,7 +1348,7 @@ function RestoreButton({ cls = 'btn secondary small', label }) {
   const restore = async () => {
     try {
       const r = await api('POST', '/api/restore', file);
-      toast(T(`Sauvegarde restaurée : ${r.users} compte(s), ${r.presets} ticket(s)`, `Backup restored: ${r.users} account(s), ${r.presets} ticket(s)`), 'ok', '📦');
+      toast(T(`Sauvegarde restaurée : ${r.users} compte(s), ${r.presets} ticket(s)`, `Backup restored: ${r.users} account(s), ${r.presets} ticket(s)`, `Backup ripristinato: ${r.users} account, ${r.presets} biglietti`), 'ok', '📦');
       if (r.restarting) { setRestarting(true); waitForRestart(); } else setTimeout(() => location.reload(), 1200);
     } catch (e) { toast(e.message, 'error'); }
   };
@@ -1357,7 +1368,7 @@ function RestoreButton({ cls = 'btn secondary small', label }) {
 function FirstAccount({ onLogin }) {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
-  const [lang, setLang] = useState(EN ? 'en' : 'fr');
+  const [lang, setLang] = useState(IT ? 'it' : EN ? 'en' : 'fr');
   const [busy, setBusy] = useState(false);
   const [restarting, setRestarting] = useState(false);
   const submit = async (e) => {
@@ -1367,13 +1378,13 @@ function FirstAccount({ onLogin }) {
       const { user, restarting } = await api('POST', '/api/setup', { name, password, lang });
       store.set('printr.lastUser', user.id);
       if (restarting) { setRestarting(true); waitForRestart(); return; }
-      toast(T(`Bienvenue ${user.name} !`, `Welcome, ${user.name}!`), 'ok', '🎉');
+      toast(T(`Bienvenue ${user.name} !`, `Welcome, ${user.name}!`, `Benvenuto ${user.name}!`), 'ok', '🎉');
       onLogin(user);
     } catch (err) { toast(err.message, 'error'); } finally { setBusy(false); }
   };
   if (restarting) return html`<${Restarting} />`;
   return html`<form class="first-account" onSubmit=${submit}>
-    <div class="first-lang"><${Segmented} options=${[['fr', 'Français'], ['en', 'English']]} value=${lang} onChange=${setLang} /></div>
+    <div class="first-lang"><${Segmented} options=${[['fr', 'Français'], ['en', 'English'], ['it', 'Italiano']]} value=${lang} onChange=${setLang} /></div>
     <p style="margin:24px 0 14px"><strong>${T('Bienvenue !', 'Welcome!')}</strong><br/><span class="muted">${T(
       'Crée ton compte pour commencer. Tu pourras ensuite ajouter le reste de la famille.',
       'Create your account to get started. You can add the rest of the family afterwards.',
@@ -1631,10 +1642,10 @@ function CatalogItem({ block, favorite, onPick, onFavorite, onExample }) {
       <strong>${block.label}${block.ai && html` <span class="badge">Claude</span>`}</strong><span>${block.desc}</span>
     </button>
     <div class="cat-tools">
-      ${url && html`<button type="button" class="iconbtn" aria-label=${T(`Voir un exemple : ${block.label}`, `See an example: ${block.label}`)}
+      ${url && html`<button type="button" class="iconbtn" aria-label=${T(`Voir un exemple : ${block.label}`, `See an example: ${block.label}`, `Vedi un esempio: ${block.label}`)}
         title=${T('Voir un exemple', 'See an example')} onClick=${() => onExample(block)}><${Icon} name="eye" size=${18} /></button>`}
       <button type="button" class="iconbtn star ${favorite ? 'on' : ''}" aria-pressed=${favorite}
-        aria-label=${favorite ? T(`Retirer ${block.label} des favoris`, `Remove ${block.label} from favorites`) : T(`Ajouter ${block.label} aux favoris`, `Add ${block.label} to favorites`)}
+        aria-label=${favorite ? T(`Retirer ${block.label} des favoris`, `Remove ${block.label} from favorites`, `Togli ${block.label} dai preferiti`) : T(`Ajouter ${block.label} aux favoris`, `Add ${block.label} to favorites`, `Aggiungi ${block.label} ai preferiti`)}
         title=${favorite ? T('Retirer des favoris', 'Remove from favorites') : T('Ajouter aux favoris', 'Add to favorites')}
         onClick=${() => onFavorite(block.type)}>${favorite ? '★' : '☆'}</button>
     </div>
@@ -1954,7 +1965,8 @@ function TicketConfigSheet({ ticket, label, onClose }) {
       'The ticket as JSON, as taken by the HTTP API (/print), MQTT (printr/print) and printr print ticket.json.')
     : `${mqtt
       ? T(`L’action mqtt.publish de Home Assistant, qui publie le ticket sur ${mqtt}/print : rien d’autre à installer que l’intégration MQTT.`,
-        `Home Assistant’s mqtt.publish action, publishing the ticket on ${mqtt}/print: nothing to install but the MQTT integration.`)
+        `Home Assistant’s mqtt.publish action, publishing the ticket on ${mqtt}/print: nothing to install but the MQTT integration.`,
+        `L’azione mqtt.publish di Home Assistant, che pubblica il biglietto su ${mqtt}/print: non serve altro che l’integrazione MQTT.`)
       : T('L’action printr.print_ticket de l’intégration Printr pour Home Assistant.', 'The printr.print_ticket action of the Printr integration for Home Assistant.')
     } ${T('À coller dans une automatisation ou un script, en édition YAML.', 'Paste it into an automation or a script, in YAML mode.')}`;
   return html`<${Sheet} title=${T('Configuration du ticket', 'Ticket configuration')} wide onClose=${onClose} footer=${html`
@@ -2193,7 +2205,7 @@ function Shopping({ users }) {
             'Add what you need through the week: the whole family sees the same list.',
           )}</p></div>`
       : html`<div class="card shop-list">${items.map((item) => html`<div class="shop-item" key=${item.id}>
-          <button class="shop-check" aria-label=${T(`Retirer ${item.text}`, `Remove ${item.text}`)} title=${T("C'est pris !", 'Got it!')} onClick=${() => remove(item.id)}><${Icon} name="check" size=${16} /></button>
+          <button class="shop-check" aria-label=${T(`Retirer ${item.text}`, `Remove ${item.text}`, `Togli ${item.text}`)} title=${T("C'est pris !", 'Got it!')} onClick=${() => remove(item.id)}><${Icon} name="check" size=${16} /></button>
           <span class="grow">${item.text}</span>
           ${byName[item.by] ? html`<${Avatar} user=${byName[item.by]} size="small" />` : html`<span class="muted" style="font-size:12px">${item.by}</span>`}
         </div>`)}</div>
@@ -2220,7 +2232,7 @@ function HistoryPreview({ entry, onClose }) {
   useEffect(() => { api('GET', `/api/history/${entry.preview}/preview`).then(setPreview).catch((e) => setError(e.message)); }, [entry.preview]);
   const when = new Date(entry.at).toLocaleString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   return html`<${Sheet} title=${entry.label} onClose=${onClose}>
-    <p class="muted" style="margin:0 0 12px">${capitalize(when)} · ${entry.by === 'planification' ? T('impression planifiée', 'scheduled print') : T(`par ${entry.by}`, `by ${entry.by}`)}</p>
+    <p class="muted" style="margin:0 0 12px">${capitalize(when)} · ${entry.by === 'planification' ? T('impression planifiée', 'scheduled print') : T(`par ${entry.by}`, `by ${entry.by}`, `da ${entry.by}`)}</p>
     ${error ? html`<p class="muted">${error}</p>` : html`<${Paper} preview=${preview} loading=${!preview} />`}
   </${Sheet}>`;
 }
@@ -2262,8 +2274,8 @@ function History({ users, me }) {
         <div class="history-time">${new Date(e.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}</div>
         ${byName[e.by] ? html`<${Avatar} user=${byName[e.by]} size="small" />` : html`<span class="chip" style="height:22px;padding:0 6px"><${Icon} name="clock" /></span>`}
         <div class="grow"><strong>${e.label}</strong>
-          <div class="muted" style="font-size:13px">${e.by === 'planification' ? T('Impression planifiée', 'Scheduled print') : T(`par ${e.by}`, `by ${e.by}`)}${e.printed_at
-            ? T(` · sorti à ${new Date(e.printed_at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}, en retard`, ` · came out at ${new Date(e.printed_at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}, late`) : ''}</div>
+          <div class="muted" style="font-size:13px">${e.by === 'planification' ? T('Impression planifiée', 'Scheduled print') : T(`par ${e.by}`, `by ${e.by}`, `da ${e.by}`)}${e.printed_at
+            ? T(` · sorti à ${new Date(e.printed_at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}, en retard`, ` · came out at ${new Date(e.printed_at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}, late`, ` · uscito alle ${new Date(e.printed_at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}, in ritardo`) : ''}</div>
           ${e.errors?.length > 0 && html`<ul class="history-errors">${e.errors.map((err) => html`<li>${err}</li>`)}</ul>`}</div>
         ${e.queued ? html`<span class="chip warn">${T('En attente', 'Waiting')}</span>` : html`<span class="chip ${e.ok ? (e.errors?.length ? 'warn' : 'ok') : 'danger'}">${e.ok
           ? (e.errors?.length ? T('Partiel', 'Partial') : T('Imprimé', 'Printed'))
@@ -2374,7 +2386,7 @@ function SettingsSheet({ onClose }) {
     return next;
   });
   const cur = (key) => draft[key] ?? settings[key]?.value ?? '';
-  const lang = cur('PRINTR_LANG') || (EN ? 'en' : 'fr');
+  const lang = cur('PRINTR_LANG') || (IT ? 'it' : EN ? 'en' : 'fr');
   // Ce qui change vraiment : un secret touché, ou une valeur différente de celle en vigueur.
   const changes = Object.fromEntries(Object.entries(draft).filter(([k, v]) =>
     !settings[k]?.locked && (settings[k]?.value === null && settings[k]?.set ? true : (settings[k]?.value ?? '') !== v)));
@@ -2410,13 +2422,13 @@ function SettingsSheet({ onClose }) {
   return html`<${Sheet} title=${T('Réglages', 'Settings')} onClose=${onClose} footer=${html`
     <button class="btn secondary" onClick=${onClose}>${T('Annuler', 'Cancel')}</button>
     <button class="btn primary grow" disabled=${busy || !count} onClick=${save}><${Icon} name="check" /> ${count
-      ? T(`Enregistrer (${count})`, `Save (${count})`) : T('Enregistrer', 'Save')}</button>`}>
+      ? T(`Enregistrer (${count})`, `Save (${count})`, `Salva (${count})`) : T('Enregistrer', 'Save')}</button>`}>
     <p class="muted" style="margin:0">${restart
       ? T('Printr redémarre quelques secondes pour appliquer les changements.', 'Printr restarts for a few seconds to apply changes.')
       : T('Les changements s’appliquent au prochain redémarrage de Printr.', 'Changes apply the next time Printr restarts.')}</p>
 
     <div class="section-title">${T('Général', 'General')}</div>
-    ${choice('PRINTR_LANG', T('Langue', 'Language'), [['fr', 'Français'], ['en', 'English']])}
+    ${choice('PRINTR_LANG', T('Langue', 'Language', 'Lingua'), [['fr', 'Français'], ['en', 'English'], ['it', 'Italiano']])}
     ${text('PRINTR_CITY', T('Ville', 'City'), T('Météo, qualité de l’air et horaires du soleil, sauf si le bloc en précise une.', 'Weather, air quality and sun times, unless the block sets one.'), T('Ex. Bordeaux', 'E.g. Boston'))}
     ${choice('PRINTR_UNITS', T('Unités de la météo', 'Weather units'), [['', T('°C et km/h', '°C and km/h')], ['imperial', T('°F et mph', '°F and mph')]])}
 
@@ -2471,10 +2483,10 @@ function PaperCard({ paper }) {
   };
   return html`<div class="setting-card paper-card">
     <span class="big-emoji" aria-hidden="true">🧻</span>
-    <span class="grow"><strong>${T(`Environ ${metres(paper.remaining_mm)} restants`, `About ${metres(paper.remaining_mm)} left`)}</strong>
+    <span class="grow"><strong>${T(`Environ ${metres(paper.remaining_mm)} restants`, `About ${metres(paper.remaining_mm)} left`, `Circa ${metres(paper.remaining_mm)} rimasti`)}</strong>
       <span class="paper-gauge ${paper.low ? 'low' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${paper.percent}
         aria-label=${T('Papier restant', 'Paper left')}><span style=${`width:${paper.percent}%`}></span></span>
-      <span class="muted">${T(`${paper.percent}\u00a0% d’un rouleau de ${metres(paper.roll_mm)}`, `${paper.percent}% of a ${metres(paper.roll_mm)} roll`)}</span>
+      <span class="muted">${T(`${paper.percent}\u00a0% d’un rouleau de ${metres(paper.roll_mm)}`, `${paper.percent}% of a ${metres(paper.roll_mm)} roll`, `${paper.percent}\u00a0% di un rotolo da ${metres(paper.roll_mm)}`)}</span>
       ${!open && html`<button type="button" class="btn secondary small" onClick=${() => setOpen(true)}>${T('Nouveau rouleau', 'New roll')}</button>`}</span>
   </div>
   ${open && html`<form class="family-add" onSubmit=${save}>
@@ -2499,7 +2511,7 @@ function AccountSheet({ me, users, version, update, paper, reloadUsers, onLogout
   const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); } };
   const add = (e) => { e.preventDefault(); run(async () => {
     const { user } = await api('POST', '/api/users', { name, password });
-    toast(T(`Compte créé pour ${user.name}`, `Account created for ${user.name}`), 'ok', '👋');
+    toast(T(`Compte créé pour ${user.name}`, `Account created for ${user.name}`, `Account creato per ${user.name}`), 'ok', '👋');
     setName(''); setPassword(''); reloadUsers();
   }); };
   const changePassword = (e) => { e.preventDefault(); run(async () => {
@@ -2507,13 +2519,13 @@ function AccountSheet({ me, users, version, update, paper, reloadUsers, onLogout
     toast(T('Mot de passe changé', 'Password changed'), 'ok', '🔑'); setMine('');
   }); };
   const remove = (u) => setConfirm({
-    title: T(`Supprimer le compte de ${u.name} ?`, `Delete ${u.name}'s account?`),
+    title: T(`Supprimer le compte de ${u.name} ?`, `Delete ${u.name}'s account?`, `Eliminare l'account di ${u.name}?`),
     message: html`${T(
       'Ses tickets enregistrés et leurs planifications seront supprimés aussi.',
       'Their saved tickets and their schedules will be deleted too.',
     )}`,
     action: T('Supprimer', 'Delete'), danger: true,
-    onConfirm: async () => { await api('DELETE', `/api/users/${u.id}`); toast(T(`Compte de ${u.name} supprimé`, `${u.name}'s account deleted`), 'ok', '🗑️'); reloadUsers(); },
+    onConfirm: async () => { await api('DELETE', `/api/users/${u.id}`); toast(T(`Compte de ${u.name} supprimé`, `${u.name}'s account deleted`, `Account di ${u.name} eliminato`), 'ok', '🗑️'); reloadUsers(); },
   });
   return html`<${Sheet} title=${T('Mon compte', 'My account')} onClose=${onClose}>
     <div class="row" style="margin-bottom:6px"><${Avatar} user=${me} size="large" /><div><strong>${me.name}</strong>
@@ -2521,7 +2533,7 @@ function AccountSheet({ me, users, version, update, paper, reloadUsers, onLogout
 
     ${me.admin && update && html`<a class="update-card" href=${update.url} target="_blank" rel="noopener">
       <span class="big-emoji">✨</span>
-      <span class="grow"><strong>${T(`Printr ${update.version} est disponible`, `Printr ${update.version} is available`)}</strong>
+      <span class="grow"><strong>${T(`Printr ${update.version} est disponible`, `Printr ${update.version} is available`, `Printr ${update.version} è disponibile`)}</strong>
         <span class="muted">${SERVER.autoUpdate ? T(
           `Tu as la ${version}. Elle s’installera toute seule cette nuit ; les nouveautés sont par ici.`,
           `You're on ${version}. It will install itself tonight; here's what's new.`,
@@ -2541,7 +2553,7 @@ function AccountSheet({ me, users, version, update, paper, reloadUsers, onLogout
     <div class="card family">${users.map((u) => html`<div class="family-row" key=${u.id}>
       <${Avatar} user=${u} /><span class="grow">${u.name}${u.id === me.id ? html` <span class="muted">${T('(toi)', '(you)')}</span>` : ''}</span>
       ${u.admin && html`<span class="chip">Admin</span>`}
-      ${me.admin && u.id !== me.id && html`<button class="iconbtn danger" aria-label=${T(`Supprimer ${u.name}`, `Delete ${u.name}`)} title=${T('Supprimer', 'Delete')} onClick=${() => remove(u)}><${Icon} name="trash" /></button>`}
+      ${me.admin && u.id !== me.id && html`<button class="iconbtn danger" aria-label=${T(`Supprimer ${u.name}`, `Delete ${u.name}`, `Elimina ${u.name}`)} title=${T('Supprimer', 'Delete')} onClick=${() => remove(u)}><${Icon} name="trash" /></button>`}
     </div>`)}</div>
     <form class="family-add" onSubmit=${add}>
       <input class="input" placeholder=${T('Prénom', 'First name')} value=${name} onInput=${(e) => setName(e.target.value)} />
@@ -2571,7 +2583,7 @@ function AccountSheet({ me, users, version, update, paper, reloadUsers, onLogout
         <span class="big-emoji" aria-hidden="true">🧩</span>
         <span class="grow"><strong>${T('Blocs proposés', 'Offered blocks')}</strong>
           <span class="muted">${CATALOG.hidden.length
-            ? T(`${CATALOG.hidden.length} bloc(s) retiré(s) du catalogue`, `${CATALOG.hidden.length} block(s) removed from the catalog`)
+            ? T(`${CATALOG.hidden.length} bloc(s) retiré(s) du catalogue`, `${CATALOG.hidden.length} block(s) removed from the catalog`, `${CATALOG.hidden.length} sched${CATALOG.hidden.length > 1 ? 'e tolte' : 'a tolta'} dal catalogo`)
             : T('Tous les blocs sont proposés', 'All blocks are offered')}</span></span>
         <${Icon} name="sliders" size=${18} /></button>`}
 
@@ -2613,7 +2625,7 @@ function WifiSetup({ state }) {
   if (joining) {
     return html`<div class="login"><div class="login-card wizard">
       <div class="wifi-joining" aria-hidden="true">📶</div>
-      <h1>${T(`Connexion à « ${joining} »…`, `Joining “${joining}”…`)}</h1>
+      <h1>${T(`Connexion à « ${joining} »…`, `Joining “${joining}”…`, `Connessione a « ${joining} »…`)}</h1>
       <div class="wizard-body"><p class="muted">${T(
         'Ton téléphone va perdre le Wi-Fi de Printr : c’est normal. Dans un instant, Printr imprime un ticket avec l’adresse de l’appli.',
         'Your phone is about to lose Printr’s Wi-Fi: that’s expected. In a moment, Printr prints a ticket with the app’s address.',
@@ -2720,7 +2732,7 @@ function WizardPrinter({ settings, values, onValues }) {
     ${step === 'pick' && html`<button type="button" class="btn primary block" disabled=${!target || (choice?.manual && !/^.+:\d+$/.test(manual.trim()))}
       onClick=${() => print(pc850)}>🧾 ${T('Imprimer un ticket de test', 'Print a test ticket')}</button>`}
     ${step === 'printing' && html`<div class="wizard-searching"><${Spinner} /><span class="muted">${T('Impression…', 'Printing…')}</span></div>`}
-    ${step === 'ask' && html`<div class="wizard-ask"><strong>${T(`Les accents (${ACCENTS}) sont-ils bien sortis ?`, `Did the accents (${ACCENTS}) come out right?`)}</strong>
+    ${step === 'ask' && html`<div class="wizard-ask"><strong>${T(`Les accents (${ACCENTS}) sont-ils bien sortis ?`, `Did the accents (${ACCENTS}) come out right?`, `Gli accenti (${ACCENTS}) sono usciti bene?`)}</strong>
       <div class="wizard-actions"><button type="button" class="btn primary" onClick=${() => answer(true)}>${T('Oui, parfait', 'Yes, perfect')}</button>
         <button type="button" class="btn secondary" onClick=${() => answer(false)}>${T('Non, des symboles bizarres', 'No, odd symbols')}</button></div>
       <span class="muted">${T('« Non » imprime un nouveau ticket avec l’autre page de code.', '“No” prints a new ticket with the other code page.')}</span></div>`}
@@ -2775,7 +2787,7 @@ function Wizard({ me, onDone }) {
       <${WizardPrinter} settings=${settings} values=${values} onValues=${(v) => setValues((old) => ({ ...old, ...v }))} />`;
   } else if (step.id === 'city') {
     body = settings.PRINTR_CITY?.locked
-      ? html`<p class="muted">${T(`La ville est réglée par le système : ${city}.`, `The city is set by the system: ${city}.`)}</p>`
+      ? html`<p class="muted">${T(`La ville est réglée par le système : ${city}.`, `The city is set by the system: ${city}.`, `La città è fissata dal sistema: ${city}.`)}</p>`
       : html`<${Field} help=${T('Pour la météo, la qualité de l’air et les horaires du soleil. Tu pourras la changer dans chaque bloc.',
           'For the weather, air quality and sun times. You can change it in each block.')}>
           <input class="input" placeholder=${T('Ex. Bordeaux', 'E.g. Boston')} value=${city} onInput=${(e) => set('PRINTR_CITY', e.target.value)} /></${Field}>`;
@@ -2803,7 +2815,7 @@ function Wizard({ me, onDone }) {
   return html`<div class="login"><div class="login-card wizard">
     <ol class="wizard-steps" aria-label=${T('Étapes', 'Steps')}>${WIZARD_STEPS.map((s, i) => html`<li class=${i === index ? 'on' : i < index ? 'done' : ''}
       aria-current=${i === index ? 'step' : undefined}>${s.emoji}</li>`)}</ol>
-    ${index === 0 && html`<p class="muted" style="margin:0">${T(`Bienvenue ${me.name} ! Quelques réglages et c’est parti.`, `Welcome, ${me.name}! A few settings and you’re off.`)}</p>`}
+    ${index === 0 && html`<p class="muted" style="margin:0">${T(`Bienvenue ${me.name} ! Quelques réglages et c’est parti.`, `Welcome, ${me.name}! A few settings and you’re off.`, `Benvenuto ${me.name}! Qualche impostazione e si parte.`)}</p>`}
     <h1>${step.title}</h1>
     <div class="wizard-body">${body}</div>
     <div class="wizard-actions">
@@ -2910,7 +2922,7 @@ function App() {
         <${Icon} name=${n.icon} />${n.label}</a>`)}
       <div class="spacer"></div>
       <div class="printer-state ${printer.ready ? 'ok' : 'off'}">${printerState(printer.status).label()}</div>
-      ${version && html`<div class="version">printr ${version}${me.admin && update && html` · <a href=${update.url} target="_blank" rel="noopener">${T(`${update.version} disponible`, `${update.version} available`)}</a>`}</div>`}
+      ${version && html`<div class="version">printr ${version}${me.admin && update && html` · <a href=${update.url} target="_blank" rel="noopener">${T(`${update.version} disponible`, `${update.version} available`, `${update.version} disponibile`)}</a>`}</div>`}
       <div class="account-row">
         <button type="button" class="navlink account" onClick=${() => setMenu(true)}><${Avatar} user=${me} />
           <span class="grow"><strong>${me.name}</strong><span class="muted">${T('Mon compte', 'My account')}</span></span></button>
@@ -2926,9 +2938,9 @@ function App() {
       </header>
       ${!printer.ready && html`<div class="printer-banner" role="status"><span class="emoji">${printerState(printer.status).emoji}</span>
         <span>${printerState(printer.status).banner()}
-        ${printer.queued > 0 && html` <strong>${T(`${printer.queued} en attente`, `${printer.queued} waiting`)}</strong>`}</span></div>`}
+        ${printer.queued > 0 && html` <strong>${T(`${printer.queued} en attente`, `${printer.queued} waiting`, `${printer.queued} in attesa`)}</strong>`}</span></div>`}
       ${printer.ready && printer.paper?.low && html`<div class="printer-banner" role="status"><span class="emoji">🧻</span>
-        <span>${T(`Papier presque fini : environ ${metres(printer.paper.remaining_mm)} restants. Pense à prévoir un rouleau !`, `Paper almost out: about ${metres(printer.paper.remaining_mm)} left. Time to get a new roll!`)}</span></div>`}
+        <span>${T(`Papier presque fini : environ ${metres(printer.paper.remaining_mm)} restants. Pense à prévoir un rouleau !`, `Paper almost out: about ${metres(printer.paper.remaining_mm)} left. Time to get a new roll!`, `Carta quasi finita: circa ${metres(printer.paper.remaining_mm)} rimasti. Prevedi un rotolo!`)}</span></div>`}
       ${page}
     </main>
     <nav class="tabbar" aria-label=${T('Navigation', 'Navigation')}>

@@ -23,7 +23,7 @@ impl Kind {
     fn label(self) -> &'static str {
         match self {
             Kind::Devinette => crate::i18n::t("devinette", "classic"),
-            Kind::Charade => "charade",
+            Kind::Charade => crate::i18n::t("charade", "charade"),
             Kind::Logique => crate::i18n::t("logique", "logic"),
             Kind::Calcul => crate::i18n::t("calcul", "math"),
         }
@@ -256,7 +256,13 @@ const RIDDLES_EN: &[(Kind, &str, &str)] = &[
 
 /// La liste de la langue en vigueur.
 fn riddles() -> &'static [(Kind, &'static str, &'static str)] {
-    if crate::i18n::en() { RIDDLES_EN } else { RIDDLES }
+    if crate::i18n::en() {
+        RIDDLES_EN
+    } else if crate::i18n::it() {
+        super::it_liste::RIDDLES
+    } else {
+        RIDDLES
+    }
 }
 
 /// Ordre de passage des énigmes : mélange fixe, pour éviter les répétitions.

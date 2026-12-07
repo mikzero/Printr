@@ -1,4 +1,5 @@
-//! Saint du jour, d'après le calendrier traditionnel français (calendrier des postes).
+//! Saint du jour. En français, le calendrier des postes. En italien, le martyrologe
+//! romain : un nom fixe par date, et non la traduction du calendrier français.
 
 use chrono::{Datelike, NaiveDate};
 
@@ -108,6 +109,9 @@ const DECEMBRE: [&str; 31] = [
 ];
 
 pub fn of(date: NaiveDate) -> &'static str {
+    if crate::i18n::it() {
+        return super::santi::of(date);
+    }
     let month: &[&str] = match date.month() {
         1 => &JANVIER,
         2 => &FEVRIER,
@@ -144,5 +148,19 @@ mod tests {
         }
         assert_eq!(of(NaiveDate::from_ymd_opt(2026, 10, 7).unwrap()), "St Serge");
         assert_eq!(of(NaiveDate::from_ymd_opt(2026, 12, 25).unwrap()), "Noël");
+        crate::i18n::with_lang(crate::i18n::Lang::It, || {
+            let mut d = NaiveDate::from_ymd_opt(2028, 1, 1).unwrap();
+            while d.year() == 2028 {
+                assert!(!of(d).is_empty(), "{d}");
+                d = d.succ_opt().unwrap();
+            }
+            assert_eq!(of(NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()), "Maria Santissima, Madre di Dio");
+            assert_eq!(of(NaiveDate::from_ymd_opt(2026, 1, 6).unwrap()), "Epifania");
+            assert_eq!(of(NaiveDate::from_ymd_opt(2026, 7, 14).unwrap()), "San Camillo de Lellis");
+            assert_eq!(of(NaiveDate::from_ymd_opt(2026, 8, 15).unwrap()), "Assunzione");
+            assert_eq!(of(NaiveDate::from_ymd_opt(2026, 10, 7).unwrap()), "Madonna del Rosario");
+            assert_eq!(of(NaiveDate::from_ymd_opt(2026, 12, 25).unwrap()), "Natale");
+            assert_eq!(of(NaiveDate::from_ymd_opt(2028, 2, 29).unwrap()), "Sant'Ilario");
+        });
     }
 }

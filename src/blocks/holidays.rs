@@ -34,8 +34,33 @@ fn easter(year: i32) -> NaiveDate {
     NaiveDate::from_ymd_opt(year, month as u32, day as u32).expect("date de Pâques valide")
 }
 
-/// Jours fériés d'une année, triés.
+/// Feste nazionali italiane (Pasqua inclusa, come giorno festivo).
+fn of_year_it(year: i32) -> Vec<(NaiveDate, &'static str)> {
+    let d = |m, day| NaiveDate::from_ymd_opt(year, m, day).expect("date valide");
+    let e = easter(year);
+    let mut days = vec![
+        (d(1, 1), "Capodanno"),
+        (d(1, 6), "Epifania"),
+        (e, "Pasqua"),
+        (e + Duration::days(1), "Lunedì dell'Angelo"),
+        (d(4, 25), "Festa della Liberazione"),
+        (d(5, 1), "Festa del Lavoro"),
+        (d(6, 2), "Festa della Repubblica"),
+        (d(8, 15), "Ferragosto"),
+        (d(11, 1), "Ognissanti"),
+        (d(12, 8), "Immacolata Concezione"),
+        (d(12, 25), "Natale"),
+        (d(12, 26), "Santo Stefano"),
+    ];
+    days.sort();
+    days
+}
+
+/// Jours fériés d'une année, triés. En italien : le calendrier italien, pas le français traduit.
 pub fn of_year(year: i32, zone: Zone) -> Vec<(NaiveDate, &'static str)> {
+    if i18n::it() {
+        return of_year_it(year);
+    }
     let d = |m, day| NaiveDate::from_ymd_opt(year, m, day).expect("date valide");
     let e = easter(year);
     use crate::i18n::t;
@@ -132,6 +157,18 @@ mod tests {
         crate::i18n::with_lang(crate::i18n::Lang::En, || {
             let days = of_year(2026, Zone::Metropole);
             assert!(days.contains(&(NaiveDate::from_ymd_opt(2026, 5, 14).unwrap(), "Ascension Day")));
+        });
+    }
+
+    #[test]
+    fn italian_holidays_2026() {
+        crate::i18n::with_lang(crate::i18n::Lang::It, || {
+            let days = of_year(2026, Zone::Metropole);
+            assert_eq!(days.len(), 12);
+            assert!(days.contains(&(NaiveDate::from_ymd_opt(2026, 4, 5).unwrap(), "Pasqua")));
+            assert!(days.contains(&(NaiveDate::from_ymd_opt(2026, 4, 6).unwrap(), "Lunedì dell'Angelo")));
+            assert!(days.contains(&(NaiveDate::from_ymd_opt(2026, 6, 2).unwrap(), "Festa della Repubblica")));
+            assert!(!days.iter().any(|(_, name)| *name == "Fête nationale"));
         });
     }
 }

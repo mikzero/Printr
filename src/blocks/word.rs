@@ -38,9 +38,10 @@ pub fn build(ctx: &Ctx) -> Result<Doc> {
     let date = ctx.today;
     let cache = ctx.cache.as_ref();
     // Un historique par langue : un mot anglais n'empêche pas un mot français, et inversement.
-    let (key, history) = match i18n::en() {
-        true => (format!("{date}-word-of-the-day"), "words-of-the-day.txt"),
-        false => (format!("{date}-mot-du-jour"), "mots-du-jour.txt"),
+    let (key, history) = match i18n::lang() {
+        i18n::Lang::En => (format!("{date}-word-of-the-day"), "words-of-the-day.txt"),
+        i18n::Lang::It => (format!("{date}-parola-del-giorno"), "parole-del-giorno.txt"),
+        i18n::Lang::Fr => (format!("{date}-mot-du-jour"), "mots-du-jour.txt"),
     };
     let cached: Option<Word> = cache.filter(|_| !ctx.refresh).and_then(|c| c.get(&key)).filter(Word::is_complete);
     let from_cache = cached.is_some();
@@ -98,6 +99,9 @@ fn generate(claude: &Claude, date: NaiveDate, past: &[String]) -> Result<Word> {
     if i18n::en() {
         return generate_en(claude, date, letter, past);
     }
+    if i18n::it() {
+        return generate_it(claude, date, letter, past);
+    }
 
     let system = "Tu tiens la rubrique « mot du jour » d'un ticket imprimé sur une petite imprimante \
                   thermique. Texte brut uniquement : ni emoji, ni markdown ; les accents français \
@@ -110,6 +114,28 @@ fn generate(claude: &Claude, date: NaiveDate, past: &[String]) -> Result<Word> {
          - definition : 1 à 2 phrases, exacte, comme dans un dictionnaire.\n\
          - exemple : une phrase d'exemple.\n\
          - etymologie : en une phrase courte.{avoid}",
+        i18n::long_date(date)
+    );
+    claude.generate(system, &prompt, schema(), "medium")
+}
+
+fn generate_it(claude: &Claude, date: NaiveDate, letter: char, past: &[String]) -> Result<Word> {
+    let avoid = if past.is_empty() {
+        String::new()
+    } else {
+        format!("\nQueste parole sono già uscite, scegline un'altra: {}.", past.join(", "))
+    };
+    let system = "Tieni la rubrica « parola del giorno » di un biglietto stampato su una piccola \
+                  stampante termica. Solo testo semplice: niente emoji, niente markdown; gli accenti \
+                  italiani si stampano, usali. Compila ogni campo del JSON.";
+    let prompt = format!(
+        "Oggi è il {}. Scegli una parola italiana vera, rara o saporita, che inizia con la lettera \
+         {letter} e merita di essere conosciuta.\n\
+         - mot: solo la parola.\n\
+         - nature: per esempio « nome maschile », « aggettivo ».\n\
+         - definition: 1 o 2 frasi, precise, come in un dizionario.\n\
+         - exemple: una frase di esempio.\n\
+         - etymologie: in una frase breve.{avoid}",
         i18n::long_date(date)
     );
     claude.generate(system, &prompt, schema(), "medium")

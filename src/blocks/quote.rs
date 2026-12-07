@@ -93,7 +93,13 @@ const QUOTES_EN: &[(&str, &str)] = &[
 ];
 
 pub fn build(today: NaiveDate) -> Doc {
-    let quotes = if crate::i18n::en() { QUOTES_EN } else { QUOTES };
+    let quotes = if crate::i18n::en() {
+        QUOTES_EN
+    } else if crate::i18n::it() {
+        super::it_liste::QUOTES
+    } else {
+        QUOTES
+    };
     // Une citation différente chaque jour, la même toute la journée.
     let index = (today.num_days_from_ce() as usize * 7) % quotes.len();
     let (quote, author) = quotes[index];
